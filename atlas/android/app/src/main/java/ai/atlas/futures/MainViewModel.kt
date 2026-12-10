@@ -1,0 +1,189 @@
+package ai.atlas.futures
+
+import ai.atlas.futures.data.ApiException
+import ai.atlas.futures.data.AtlasApi
+import ai.atlas.futures.data.ContractDto
+import ai.atlas.futures.data.LiveState
+import ai.atlas.futures.data.OverviewItemDto
+import ai.atlas.futures.data.ServerUrlCheck
+import ai.atlas.futures.data.SignalDto
+import ai.atlas.futures.data.SystemStatusDto
+import ai.atlas.futures.data.TokenStore
+import ai.atlas.futures.data.checkServerUrl
+import ai.atlas.futures.data.liveChannel
+import ai.atlas.futures.data.parseServerUrl
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+enum class LiveConn { CONNECTING, CONNECTED, DISCONNECTED }
+
+data class UiState(
+    val serverUrl: String = "",
+    val email: String = "",
+    val loggedIn: Boolean = false,
+    val loading: Boolean = false,
+    val error: UiError? = null,
+    val overview: List<OverviewItemDto> = emptyList(),
+    val status: SystemStatusDto? = null,
+    val signals: List<SignalDto> = emptyList(),
+    val contracts: Map<String, List<ContractDto>> = emptyMap(),
+    val live: LiveConn = LiveConn.DISCONNECTED,
+)
+
+sealed interface UiError {
+    data class Url(val reason: ServerUrlCheck.Reason) : UiError
+    data object Network : UiError
+    data object Session : UiError
+    data class Server(val message: String) : UiError
+}
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val tokens: TokenStore = (app as AtlasApplication).tokens
+    private val _state = MutableStateFlow(
+        UiState(
+            serverUrl = tokens.serverUrl ?: BuildConfig.DEFAULT_SERVER_URL,
+            email = tokens.email.orEmpty(),
+            loggedIn = tokens.accessToken != null && tokens.serverUrl != null,
+        ),
+    )
+    val state: StateFlow<UiState> = _state.asStateFlow()
+    private var api: AtlasApi? = tokens.serverUrl?.let(::buildApi)
+    private var liveJob: Job? = null
+
+    init {
+        if (_state.value.loggedIn) refresh()
+    }
+
+    private fun buildApi(url: String) = AtlasApi(parseServerUrl(url), { tokens.accessToken })
+
+    fun login(serverUrl: String, email: String, password: String) {
+        val check = checkServerUrl(serverUrl, allowLocalCleartext = BuildConfig.DEBUG)
+        if (check is ServerUrlCheck.Invalid) {
+            _state.update { it.copy(error = UiError.Url(check.reason)) }
+            return
+        }
+        val url = (check as ServerUrlCheck.Ok).normalized
+        val client = buildApi(url)
+        _state.update { it.copy(loading = true, error = null, serverUrl = url, email = email) }
+        viewModelScope.launch {
+            try {
+                val pair = client.login(email.trim(), password)
+                tokens.serverUrl = url
+                tokens.email = email.trim()
+                tokens.accessToken = pair.accessToken
+                tokens.refreshToken = pair.refreshToken
+                api = client
+                _state.update { it.copy(loggedIn = true, loading = false) }
+                refresh()
+            } catch (e: ApiException) {
+                // On the login screen a 401 means wrong credentials, not an expired session.
+                val err = if (e.isUnauthorized) UiError.Server(e.message) else e.toUiError()
+                _state.update { it.copy(loading = false, error = err) }
+            }
+        }
+    }
+
+    fun logout() {
+        liveJob?.cancel()
+        tokens.clearSession()
+        _state.update { UiState(serverUrl = it.serverUrl, email = it.email) }
+    }
+
+    fun clearError() = _state.update { it.copy(error = null) }
+
+    /** Runs [block]; on a 401 tries one token refresh, then retries once. */
+    private suspend fun <T> authed(block: suspend (AtlasApi) -> T): T {
+        val client = api ?: throw ApiException(401, "unauthorized", "no session")
+        return try {
+            block(client)
+        } catch (e: ApiException) {
+            if (!e.isUnauthorized) throw e
+            val rt = tokens.refreshToken ?: throw e
+            val pair = client.refresh(rt)
+            tokens.accessToken = pair.accessToken
+            tokens.refreshToken = pair.refreshToken
+            block(client)
+        }
+    }
+
+    fun refresh() {
+        _state.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val ov = async { authed { it.overview() } }
+                val st = async { authed { it.systemStatus() } }
+                val sg = async { authed { it.signals() } }
+                _state.update { it.copy(overview = ov.await(), status = st.await(), signals = sg.await(), loading = false) }
+                ensureLive()
+            } catch (e: ApiException) {
+                if (e.isUnauthorized) logout()
+                _state.update { it.copy(loading = false, error = e.toUiError()) }
+            }
+        }
+    }
+
+    fun loadContracts(root: String) {
+        viewModelScope.launch {
+            runCatching { authed { it.contracts(root, 4) } }
+                .onSuccess { list -> _state.update { it.copy(contracts = it.contracts + (root to list)) } }
+        }
+    }
+
+    /** Keeps a WebSocket open while logged in; reconnects with backoff. */
+    private fun ensureLive() {
+        if (liveJob?.isActive == true) return
+        liveJob = viewModelScope.launch {
+            var backoff = 2_000L
+            while (_state.value.loggedIn) {
+                val client = api ?: break
+                val token = tokens.accessToken ?: break
+                liveChannel(AtlasApi.defaultClient(), client.webSocketUrl(), token, listOf("status", "signals"))
+                    .collect { ev ->
+                        when (ev) {
+                            LiveState.Connecting -> _state.update { it.copy(live = LiveConn.CONNECTING) }
+                            is LiveState.Connected -> {
+                                backoff = 2_000L
+                                _state.update { it.copy(live = LiveConn.CONNECTED) }
+                            }
+                            is LiveState.Event -> onLiveEvent(ev)
+                            is LiveState.Closed, is LiveState.Failed -> _state.update { it.copy(live = LiveConn.DISCONNECTED) }
+                        }
+                    }
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(60_000L)
+            }
+        }
+    }
+
+    private fun onLiveEvent(ev: LiveState.Event) {
+        when (ev.type) {
+            "status" -> {
+                val estop = ev.payload["emergency_stop"]?.jsonPrimitive?.booleanOrNull
+                val mode = ev.payload["trading_mode"]?.jsonPrimitive?.content
+                _state.update { s ->
+                    val st = s.status ?: return@update s
+                    s.copy(status = st.copy(emergencyStop = estop ?: st.emergencyStop, tradingMode = mode ?: st.tradingMode))
+                }
+                refresh() // authoritative state comes from the REST endpoint
+            }
+            "signals" -> refresh()
+        }
+    }
+
+    private fun ApiException.toUiError(): UiError = when {
+        httpStatus == 0 -> UiError.Network
+        isUnauthorized && code == "unauthorized" -> UiError.Session
+        else -> UiError.Server(message)
+    }
+}

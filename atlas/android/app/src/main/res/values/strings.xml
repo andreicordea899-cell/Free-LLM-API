@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="ro">
+    <string name="app_name" translatable="false">ATLAS Futures AI</string>
+    <!-- Navigation -->
+    <string name="nav_dashboard">Panou principal</string>
+    <string name="nav_markets">Piețe</string>
+    <string name="nav_nq">Analiză NQ</string>
+    <string name="nav_es">Analiză ES</string>
+    <string name="nav_gc">Analiză GC</string>
+    <string name="nav_signals">Semnale</string>
+    <string name="nav_charts">Grafice</string>
+    <string name="nav_strategies">Cele 6 strategii</string>
+    <string name="nav_macro">Macro</string>
+    <string name="nav_news">Știri</string>
+    <string name="nav_performance">Performanță</string>
+    <string name="nav_execution">Execuție</string>
+    <string name="nav_history">Istoric tranzacții</string>
+    <string name="nav_settings">Setări</string>
+    <string name="nav_connection">Stare conexiuni</string>
+    <!-- Login -->
+    <string name="login_title">Autentificare</string>
+    <string name="login_server">Adresa serverului ATLAS</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Parolă</string>
+    <string name="login_button">Intră</string>
+    <string name="login_note">Parola nu este salvată pe telefon. Sesiunea este păstrată criptat (Android Keystore).</string>
+    <string name="url_empty">Introdu adresa serverului.</string>
+    <string name="url_malformed">Adresa nu este validă.</string>
+    <string name="url_cleartext">Este permis doar HTTPS (HTTP doar către servere locale, în build-ul de dezvoltare).</string>
+    <string name="url_credentials">Adresa nu poate conține utilizator/parolă.</string>
+    <!-- Common -->
+    <string name="refresh">Reîmprospătează</string>
+    <string name="logout">Deconectare</string>
+    <string name="loading">Se încarcă…</string>
+    <string name="error_network">Serverul nu poate fi contactat.</string>
+    <string name="error_session">Sesiunea a expirat. Autentifică-te din nou.</string>
+    <string name="signed_in_as">Conectat ca %1$s</string>
+    <!-- Status -->
+    <string name="status_market_data">Date de piață</string>
+    <string name="status_broker">Broker</string>
+    <string name="status_mode">Mod de tranzacționare</string>
+    <string name="status_estop">Oprire de urgență</string>
+    <string name="status_live_channel">Canal live (WebSocket)</string>
+    <string name="feed_live">LIVE</string>
+    <string name="feed_delayed">ÎNTÂRZIATE</string>
+    <string name="feed_simulated">SIMULATE</string>
+    <string name="feed_disconnected">DECONECTAT</string>
+    <string name="feed_not_configured">Neconfigurat</string>
+    <string name="unknown">Necunoscut</string>
+    <string name="broker_connected">Conectat</string>
+    <string name="broker_disconnected">Deconectat</string>
+    <string name="mode_signal_only">DOAR SEMNALE</string>
+    <string name="mode_confirm_execute">CONFIRMĂ ȘI EXECUTĂ</string>
+    <string name="estop_active">ACTIVĂ</string>
+    <string name="estop_inactive">Inactivă</string>
+    <string name="live_connected">Conectat</string>
+    <string name="live_connecting">Se conectează…</string>
+    <string name="live_disconnected">Deconectat</string>
+    <string name="execution_unavailable">Execuția nu este disponibilă. Aplicația nu trimite ordine.</string>
+    <!-- Dashboard / markets -->
+    <string name="dashboard_instruments">Instrumente</string>
+    <string name="dashboard_active_signals">Semnale active</string>
+    <string name="front_contract">Contract executabil</string>
+    <string name="last_trade">Ultima zi de tranzacționare</string>
+    <string name="first_notice">First notice</string>
+    <string name="roll_date">Roll</string>
+    <string name="session">Sesiune</string>
+    <string name="session_rth">Sesiune regulată</string>
+    <string name="session_eth">Sesiune electronică</string>
+    <string name="session_maintenance">Pauză zilnică</string>
+    <string name="session_closed">Închis</string>
+    <string name="computed_note">Date calculate de calendarul intern; vor fi înlocuite cu datele oficiale ale furnizorului.</string>
+    <string name="tick">Tick %1$s = $%2$s</string>
+    <string name="multiplier">Multiplicator $%1$s / punct</string>
+    <string name="contract_chain">Lanț de contracte</string>
+    <string name="decision_none">FĂRĂ DECIZIE</string>
+    <string name="decision_none_note">Motorul de decizie și cele 6 strategii vin în fazele 3–5. Nu se afișează niciun LONG/SHORT fără analiză reală.</string>
+    <!-- Signals -->
+    <string name="signals_empty">Niciun semnal. Generarea semnalelor necesită un furnizor autorizat de date CME (faza 2) și motorul de decizie (fazele 3–7).</string>
+    <string name="signal_simulated">SIMULAT</string>
+    <!-- Planned -->
+    <string name="planned_title">În dezvoltare</string>
+    <string name="planned_body">Acest ecran este programat pentru faza %1$d din planul ATLAS. Nu afișăm date demonstrative care ar putea fi confundate cu date reale.</string>
+    <!-- Settings -->
+    <string name="settings_server">Server</string>
+    <string name="settings_mode_note">Modul de tranzacționare poate fi schimbat doar de un administrator, din backend, cu confirmare explicită. Implicit: DOAR SEMNALE.</string>
+    <string name="settings_language">Limbă: română (engleza este pregătită)</string>
+    <string name="disclaimer">ATLAS nu garantează profit. Semnalele nu sunt sfaturi de investiții. Tranzacționarea futures implică risc ridicat de pierdere.</string>
+</resources>
