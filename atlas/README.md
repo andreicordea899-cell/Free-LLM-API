@@ -6,7 +6,8 @@ Platformă de analiză pentru futures CME (**NQ, ES, GC**), cu backend propriu (
 
 **Stare:**
 - ✅ **Faza 1 este completă**: infrastructură, bază de date, API, WebSocket, securitate și fundația aplicației Android.
-- ⏳ Fazele 2–12 urmează: date de piață, cele 6 strategii, motorul de decizie, semnale, backtest și execuție.
+- 🟡 **Faza 2 (date de piață și validare) este implementată și testată**, cu o excepție: **nu există încă o conexiune verificată la un furnizor autorizat de date CME.** Adaptorul Databento este scris, dar neverificat. Funcționează simulatorul (etichetat SIMULAT) și importul de fișiere (etichetat ISTORIC); niciunul nu poate produce semnale. Detalii: [docs/PHASE-2-REPORT.md](docs/PHASE-2-REPORT.md) și [docs/MARKET-DATA.md](docs/MARKET-DATA.md).
+- ⏳ Fazele 3–12 urmează: cele 6 strategii, motorul de decizie, semnale, backtest și execuție.
 - Detalii: [docs/PHASE-1-REPORT.md](docs/PHASE-1-REPORT.md) și [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Audit de sistem nr. 1 (defecte găsite și reparate, rezultate de teste, limitări): [docs/AUDIT-1.md](docs/AUDIT-1.md). **ATLAS nu este gata de producție.**
 
@@ -19,13 +20,14 @@ atlas/
 │   │   ├── core/       config, logging JSON, securitate (JWT/Argon2), erori, rate-limit
 │   │   ├── db/         modele ORM, sesiune
 │   │   ├── domain/     specificații CME, calendar contracte/roll/sesiuni/sărbători
-│   │   ├── services/   audit, stare sistem, sincronizare contracte, pub/sub
+│   │   ├── marketdata/ furnizori, normalizare, validare, bare, serii continue, flux în timp real, worker, CLI
+│   │   ├── services/   audit, stare sistem, calendar și stare date de piață, pub/sub
 │   │   └── api/        rute REST + WebSocket
 │   ├── migrations/     schema bazei de date (Alembic)
-│   └── tests/          56 teste (unit + integrare pe Postgres/Redis reale)
+│   └── tests/          195 teste (unit + integrare pe Postgres/Redis reale)
 ├── android/            aplicația (Kotlin, Compose, Material 3)
 ├── docs/               arhitectură, rapoarte de fază
-├── docker-compose.yml  TimescaleDB + Redis + migrații + API
+├── docker-compose.yml  TimescaleDB + Redis + migrații + API + worker date de piață
 └── .env.example        configurare fără secrete reale
 ```
 
@@ -64,6 +66,23 @@ export ATLAS_JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsaf
 .venv/bin/uvicorn --factory atlas.main:app_factory --host 0.0.0.0 --port 8000
 ```
 
+### Date de piață
+
+Furnizorul se alege cu `ATLAS_MARKET_DATA_PROVIDER`:
+- `none`: implicit;
+- `simulated`: date generate, etichetate SIMULAT;
+- `file`: reluare CSV, etichetată ISTORIC;
+- `databento`: neverificat.
+
+Worker-ul rulează separat de API:
+
+```bash
+ATLAS_MARKET_DATA_PROVIDER=simulated .venv/bin/python -m atlas.marketdata.worker
+.venv/bin/python -m atlas.marketdata.ingest --help     # import fișiere / istoric, serii continue, sesiuni, reconciliere
+```
+
+Cu Docker pornește automat, ca serviciul `marketdata`. Detalii, furnizori și costuri: [docs/MARKET-DATA.md](docs/MARKET-DATA.md).
+
 ### Primul administrator
 
 Endpoint-ul de bootstrap funcționează doar cât timp nu există niciun utilizator:
@@ -92,7 +111,7 @@ cd atlas/android
 
 Atenție: testele backend **șterg datele** din baza de test la fiecare rulare. Nu le rula pe baza de producție.
 
-## API (faza 1)
+## API
 
 | Metodă | Rută | Acces |
 |---|---|---|
@@ -106,4 +125,8 @@ Atenție: testele backend **șterg datele** din baza de test la fiecare rulare. 
 | PUT | `/api/v1/system/trading-mode` | admin + frază de confirmare |
 | PUT | `/api/v1/system/emergency-stop` | trader activează / admin dezactivează |
 | GET | `/api/v1/signals`, `/signals/{id}`, `/signals/{id}/events` | autentificat |
-| WS | `/api/v1/ws` | autentificare prin primul mesaj `{"type":"auth","token":...}`; serverul închide cu 4401 la expirarea tokenului, iar clientul poate trimite din nou `auth` cu un token nou |
+| GET | `/api/v1/market/status`, `/market/providers`, `/market/{root}/status` | autentificat |
+| GET | `/api/v1/market/{root}/bars`, `/market/{root}/ticks`, `/market/quality` | autentificat |
+| GET | `/api/v1/market/{root}/sessions`, `/market/{root}/calendar` | autentificat |
+| POST/DELETE | `/api/v1/market/calendar/overrides` | admin (auditat) |
+| WS | `/api/v1/ws` | autentificare prin primul mesaj `{"type":"auth","token":...}`; canale `status`, `signals`, `feed` (starea fluxului per instrument), `market` (preț); serverul închide cu 4401 la expirarea tokenului, iar clientul poate trimite din nou `auth` cu un token nou |

@@ -7,6 +7,7 @@ API process) and events to the WebSocket hub. With ATLAS_MARKET_DATA_PROVIDER=no
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import signal
 from datetime import UTC, datetime, timedelta
@@ -75,6 +76,14 @@ async def run(settings: Settings) -> int:
     )
     try:
         await pipeline.run(stop)
+        if pipeline.failed:
+            # Keep publishing the error so the app shows WHY there is no data (instead of "not
+            # running" once the status expires). Exit code 2 when stopped: configuration problem.
+            while not stop.is_set():
+                await pipeline.publish_status(pipeline.clock())
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(stop.wait(), timeout=30)
+            return 2
     finally:
         if redis is not None:
             await redis.aclose()

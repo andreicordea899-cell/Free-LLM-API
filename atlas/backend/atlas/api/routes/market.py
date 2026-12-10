@@ -240,11 +240,18 @@ async def ticks(
     r = _root(root)
     before = _utc(before) or datetime.now(UTC) + timedelta(days=1)
     try:
-        symbol = map_contract(contract, before.date()).contract.symbol if contract else None
+        # Default: the executable front contract at that time (never a mix of contracts).
+        symbol = (
+            map_contract(contract, before.date()).contract.symbol
+            if contract
+            else front_contract_at(r, min(before, datetime.now(UTC))).symbol
+        )
     except SymbolError as e:
         raise HTTPException(422, f"'{contract}' is not an executable contract ({e.reason})") from e
+    if not symbol.startswith(r):
+        raise HTTPException(422, f"{symbol} is not a {r} contract")
     params = {"root": r, "before": before, "limit": limit, "sym": symbol}
-    where = "root = :root AND ts_event < :before" + (" AND contract_symbol = :sym" if symbol else "")
+    where = "root = :root AND ts_event < :before AND contract_symbol = :sym"
     if kind == "trade":
         sql = f"""SELECT ts_event, ts_recv, provider, contract_symbol, seq, price, size, aggressor,
                   data_kind::text AS data_kind, flags FROM market_ticks WHERE {where}
@@ -264,7 +271,7 @@ async def ticks(
                 d[k] = str(d[k])
         d["flags"] = list(d["flags"] or [])
         out.append(d)
-    return {"root": r, "kind": kind, "events": out}
+    return {"root": r, "contract_symbol": symbol, "kind": kind, "events": out}
 
 
 # --- data quality -------------------------------------------------------------------------------------------

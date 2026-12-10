@@ -189,3 +189,34 @@ def test_databento_without_sdk_or_key_is_a_config_error():
 
     with pytest.raises(ProviderConfigError):
         asyncio.run(DatabentoProvider(api_key="").connect())
+
+
+# --- feed monitor ----------------------------------------------------------------------------------------
+def test_monitor_never_mixes_prices_of_different_contracts():
+    from atlas.marketdata.feed import FeedMonitor
+    from atlas.marketdata.models import DataKind
+    from atlas.marketdata.normalize import Normalizer
+
+    from .helpers import quote, trade
+
+    n = Normalizer("test", DataKind.HISTORICAL, {"ES"})
+    m = FeedMonitor("test", DataKind.HISTORICAL, ["ES"])
+    m.set_front("ES", "ESZ6")
+    for ev in (
+        trade("ESZ6", "6000.25"),
+        quote("ESZ6", "6000.00", "6000.25"),
+        trade("ESH7", "6050.00", t=1),
+        quote("ESH7", "6049.75", "6050.00", t=1),
+    ):
+        m.on_event(n.normalize(ev).event)
+    st = m.raw()["ES"]
+    assert (st["contract_symbol"], st["last_trade_price"], st["bid"], st["ask"]) == (
+        "ESZ6",
+        "6000.25",
+        "6000.00",
+        "6000.25",
+    )
+    assert st["counts"]["accepted"] == 4  # the next contract still counts for freshness
+    m.set_front("ES", "ESH7")  # roll: the old contract's prices disappear instead of showing under ESH7
+    st = m.raw()["ES"]
+    assert (st["contract_symbol"], st["last_trade_price"], st["bid"]) == ("ESH7", None, None)

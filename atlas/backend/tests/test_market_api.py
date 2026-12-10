@@ -98,6 +98,7 @@ def test_bars_ticks_and_quality_after_historical_import(client, admin_headers):
     t = client.get(
         API + "/ES/ticks", params={"contract": "ESZ6", "before": "2026-12-09T00:00:00Z"}, headers=admin_headers
     ).json()
+    assert t["contract_symbol"] == "ESZ6"
     assert [e["seq"] for e in t["events"]] == [9, 7, 3, 2]  # newest first, rejected prints absent
     assert t["events"][1]["flags"] == ["sequence_gap"] and t["events"][0]["data_kind"] == "historical"
     qt = client.get(
@@ -216,3 +217,21 @@ def test_in_process_simulator_streams_feed_over_websocket(clean):
         assert all(v["data_kind"] == "simulated" for v in st["instruments"])
         sysst = c.get("/api/v1/system/status", headers=h).json()
         assert sysst["market_data"]["state"] == "simulated"
+
+
+def test_aggregate_state_precedence():
+    from atlas.services.market_status import aggregate_state
+
+    def v(kind, health):
+        return {"data_kind": kind, "health": health}
+
+    assert aggregate_state("none", []) == "not_configured"
+    assert aggregate_state("simulated", [v("simulated", "ok")] * 3) == "simulated"
+    # a stopped simulator is reported as disconnected, not as "simulated"
+    assert aggregate_state("simulated", [v("simulated", "not_running")] * 3) == "disconnected"
+    assert aggregate_state("file", [v("historical", "replay_finished")]) == "historical"
+    assert aggregate_state("databento", [v("live", "ok"), v("live", "market_closed")]) == "live"
+    assert aggregate_state("databento", [v("live", "ok"), v("live", "lagging")]) == "delayed"
+    assert aggregate_state("databento", [v("live", "ok"), v("live", "stale")]) == "stale"
+    assert aggregate_state("databento", [v("live", "ok"), v("live", "error")]) == "disconnected"
+    assert aggregate_state("databento", [v("live", "ok"), v(None, "not_running")]) == "disconnected"

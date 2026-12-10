@@ -180,7 +180,7 @@ async def reconcile(db: Database, provider: MarketDataProvider, symbols: list[st
     return {"definitions": len(defs), "mismatches": mismatches}
 
 
-async def _main(argv: list[str], settings: Settings) -> dict:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m atlas.marketdata.ingest")
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("file")
@@ -201,8 +201,10 @@ async def _main(argv: list[str], settings: Settings) -> dict:
     se.add_argument("--end", required=True, type=date.fromisoformat)
     rc = sub.add_parser("reconcile")
     rc.add_argument("--symbols", required=True)
-    a = ap.parse_args(argv)
+    return ap
 
+
+async def _main(a: argparse.Namespace, settings: Settings) -> dict:
     db = Database(settings.database_url)
     try:
         if a.cmd == "file":
@@ -231,9 +233,10 @@ async def _main(argv: list[str], settings: Settings) -> dict:
 
 
 def main() -> None:
+    args = build_parser().parse_args(sys.argv[1:])  # --help and usage errors need no configuration
     settings = get_settings()
     configure_logging(settings.log_level)
-    print(json.dumps(asyncio.run(_main(sys.argv[1:], settings)), indent=2, default=str))
+    print(json.dumps(asyncio.run(_main(args, settings)), indent=2, default=str))
 
 
 if __name__ == "__main__":

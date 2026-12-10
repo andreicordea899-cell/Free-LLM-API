@@ -4,7 +4,14 @@ import ai.atlas.futures.BuildConfig
 import ai.atlas.futures.LiveConn
 import ai.atlas.futures.R
 import ai.atlas.futures.UiState
+import ai.atlas.futures.data.DataKindLabel
+import ai.atlas.futures.data.InstrumentFeedDto
 import ai.atlas.futures.data.OverviewItemDto
+import ai.atlas.futures.data.dataKindLabel
+import ai.atlas.futures.data.displayContract
+import ai.atlas.futures.data.healthLabel
+import ai.atlas.futures.data.overallSeverity
+import ai.atlas.futures.data.showsDataKind
 import ai.atlas.futures.data.Severity
 import ai.atlas.futures.data.SignalDto
 import ai.atlas.futures.data.brokerLabel
@@ -16,9 +23,11 @@ import ai.atlas.futures.ui.components.Chip
 import ai.atlas.futures.ui.components.KeyValue
 import ai.atlas.futures.ui.components.Panel
 import ai.atlas.futures.ui.components.StatusRow
+import ai.atlas.futures.ui.components.color
 import ai.atlas.futures.ui.modeText
 import ai.atlas.futures.ui.sessionText
 import ai.atlas.futures.ui.text
+import ai.atlas.futures.ui.warning
 import ai.atlas.futures.ui.theme.AtlasColors
 import ai.atlas.futures.ui.theme.Mono
 import androidx.compose.foundation.clickable
@@ -54,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 
 @Composable
 private fun Page(content: @Composable ColumnScope.() -> Unit) {
@@ -116,7 +126,7 @@ fun DashboardScreen(state: UiState, onOpen: (Screen) -> Unit) = Page {
         if (state.overview.isEmpty()) Text(stringResource(R.string.loading), color = AtlasColors.Muted)
         state.overview.forEach { item ->
             val screen = Screen.entries.firstOrNull { it.route == "instrument/${item.instrument.root}" }
-            InstrumentRow(item, Modifier.clickable(enabled = screen != null) { screen?.let(onOpen) })
+            InstrumentRow(item, Modifier.clickable(enabled = screen != null) { screen?.let(onOpen) }, state.feedFor(item.instrument.root))
         }
     }
     Panel(title = stringResource(R.string.dashboard_active_signals), modifier = Modifier.clickable { onOpen(Screen.Signals) }) {
@@ -165,12 +175,21 @@ private fun liveSeverity(l: LiveConn) = when (l) {
     LiveConn.DISCONNECTED -> Severity.ERROR
 }
 
+private fun UiState.feedFor(root: String): InstrumentFeedDto? = market?.instruments?.firstOrNull { it.root == root }
+
 @Composable
-private fun InstrumentRow(item: OverviewItemDto, modifier: Modifier = Modifier) {
+private fun InstrumentRow(item: OverviewItemDto, modifier: Modifier = Modifier, feed: InstrumentFeedDto? = null) {
     Row(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(item.instrument.root, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             Text(item.instrument.name, color = AtlasColors.Muted, style = MaterialTheme.typography.bodySmall)
+            if (feed != null) {
+                val kind = dataKindLabel(feed.dataKind)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Chip(if (feed.showsDataKind()) kind.text() else healthLabel(feed.health).text(), feed.overallSeverity().color())
+                    feed.lastTradePrice?.let { Text(it, style = Mono) }
+                }
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(item.frontContract.symbol, style = Mono)
@@ -194,8 +213,59 @@ fun MarketsScreen(state: UiState, onOpen: (Screen) -> Unit) = Page {
             KeyValue(stringResource(R.string.front_contract), item.frontContract.longSymbol)
             KeyValue(stringResource(R.string.session), "${sessionText(item.session.session)} · ${item.session.tradingDate}")
         }
+        FeedCard(state.feedFor(item.instrument.root), state)
     }
 }
+
+/** Live status of one instrument's market data. Every value says what kind of data it is; non-live
+ *  data always carries a warning sentence, and nothing here is presented as a trading signal. */
+@Composable
+fun FeedCard(feed: InstrumentFeedDto?, state: UiState) {
+    Panel(title = stringResource(R.string.md_title)) {
+        if (feed == null) {
+            Text(stringResource(R.string.md_unavailable), color = AtlasColors.Muted)
+            return@Panel
+        }
+        val kind = dataKindLabel(feed.dataKind)
+        val health = healthLabel(feed.health)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(feed.root, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Chip(if (feed.showsDataKind()) kind.text() else health.text(), feed.overallSeverity().color())
+        }
+        kind.warning()?.let { Text(it, color = AtlasColors.Warning, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold) }
+        StatusRow(stringResource(R.string.md_connection), health.text(), health.severity())
+        val providerName = feed.provider ?: state.market?.provider?.name ?: "—"
+        val verified = state.market?.provider?.verified ?: true
+        KeyValue(stringResource(R.string.md_provider), if (verified) providerName else "$providerName (${stringResource(R.string.md_provider_unverified)})")
+        KeyValue(stringResource(R.string.md_contract), feed.displayContract())
+        KeyValue(stringResource(R.string.session), "${sessionText(feed.session.session)} · ${feed.session.tradingDate}")
+        feed.error?.let { Text(it, color = AtlasColors.Short, style = MaterialTheme.typography.bodySmall) }
+        if (kind != DataKindLabel.NONE && feed.showsDataKind()) {
+            KeyValue(stringResource(R.string.md_last), feed.lastTradePrice ?: "—")
+            KeyValue(stringResource(R.string.md_bid_ask), "${feed.bid ?: "—"} / ${feed.ask ?: "—"}")
+            KeyValue(stringResource(R.string.md_latency), "${feed.latencyP50Ms?.ms() ?: "—"} / ${feed.latencyP95Ms?.ms() ?: "—"}")
+            KeyValue(
+                stringResource(R.string.md_freshness),
+                feed.freshnessS?.let { stringResource(R.string.md_freshness_value, String.format(Locale.ROOT, "%.1f", it.coerceAtLeast(0.0))) } ?: "—",
+            )
+            feed.counts?.let {
+                KeyValue(stringResource(R.string.md_quality), stringResource(R.string.md_quality_value, it.accepted.toInt(), it.rejected.toInt(), it.missingEvents.toInt()))
+            }
+            feed.lastIssue?.let { KeyValue(stringResource(R.string.md_last_issue), it.issue) }
+        }
+        StatusRow(
+            stringResource(R.string.md_signals_allowed),
+            stringResource(if (feed.usableForSignals) R.string.md_yes else R.string.md_no),
+            if (feed.usableForSignals) Severity.OK else Severity.NEUTRAL,
+        )
+        feed.reasons.forEach { Text("• $it", color = AtlasColors.Muted, style = MaterialTheme.typography.bodySmall) }
+        if (state.live != LiveConn.CONNECTED) {
+            Text(stringResource(R.string.md_stale_channel), color = AtlasColors.Warning, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+private fun Double.ms(): String = String.format(Locale.ROOT, if (this < 10) "%.1f ms" else "%.0f ms", this)
 
 /* --------------------------------------------------------------------- Instrument */
 
@@ -215,6 +285,7 @@ fun InstrumentScreen(root: String, state: UiState, onLoadContracts: (String) -> 
             KeyValue("", stringResource(R.string.multiplier, i.multiplier.trimZeros()))
             KeyValue(stringResource(R.string.session), sessionText(item.session.session))
         }
+        FeedCard(state.feedFor(root), state)
         Panel(title = stringResource(R.string.front_contract)) {
             val c = item.frontContract
             Text(c.longSymbol, style = Mono.copy(fontWeight = FontWeight.Bold))
@@ -297,6 +368,12 @@ fun ConnectionScreen(state: UiState) = Page {
             KeyValue("broker.adapter", st.broker.adapter)
             KeyValue("server time", st.time.take(19).replace('T', ' ') + " UTC")
         }
+    }
+    val market = state.market
+    if (market == null) {
+        Panel { Text(stringResource(R.string.md_unavailable), color = AtlasColors.Muted) }
+    } else {
+        market.instruments.forEach { FeedCard(it, state) }
     }
 }
 

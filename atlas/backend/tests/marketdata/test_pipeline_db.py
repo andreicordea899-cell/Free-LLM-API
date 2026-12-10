@@ -334,3 +334,20 @@ def test_signal_can_never_reference_a_continuous_contract(clean):
             stop_loss, take_profit_1, take_profit_2, risk_reward, quality_score, expires_at, market_regime,
             explanation, data_quality, is_simulated) VALUES (gen_random_uuid(), 'c', 'ES', 'ES.c.0', 'LONG', '1m',
             100, 99, 101, 102, 1, 50, now() + interval '1 hour', 'x', 'x', 'live', false)""")
+
+
+def test_ingest_cli_help_needs_no_configuration():
+    import os
+    import subprocess
+    import sys
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ATLAS_")}
+    r = subprocess.run(
+        [sys.executable, "-m", "atlas.marketdata.ingest", "provider", "--help"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=Path(__file__).parents[2],
+    )
+    assert r.returncode == 0 and "--symbols" in r.stdout, r.stderr

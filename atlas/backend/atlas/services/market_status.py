@@ -30,25 +30,23 @@ async def feed_views(registry, settings: Settings, now: datetime | None = None) 
 
 
 def aggregate_state(provider: str, views: list[dict]) -> str:
-    """One word for the whole feed. Order of precedence is deliberate: SIMULATED and HISTORICAL are
-    never reported as live, and 'live' needs every instrument to be live and healthy (or closed)."""
+    """One word for the whole feed. Precedence is deliberate: a dead feed is reported as disconnected
+    whatever it carried; SIMULATED and HISTORICAL are never reported as live; 'live' needs every
+    instrument to carry live data from a healthy (or closed-market) feed."""
     if provider == "none":
         return "not_configured"
     kinds = {v.get("data_kind") for v in views}
+    healths = {v.get("health") for v in views}
+    dead = {Health.NOT_RUNNING.value, Health.DISCONNECTED.value, Health.ERROR.value}
+    if not views or healths & dead or None in kinds:
+        return "disconnected"
     if "simulated" in kinds:
         return "simulated"
     if "historical" in kinds:
         return "historical"
-    healths = {v.get("health") for v in views}
-    if (
-        not views
-        or healths & {Health.NOT_RUNNING.value, Health.DISCONNECTED.value, Health.ERROR.value}
-        or None in kinds
-    ):
-        return "disconnected"
     if "delayed" in kinds or Health.LAGGING.value in healths:
         return "delayed"
-    if healths & {Health.STALE.value}:
+    if Health.STALE.value in healths:
         return "stale"
     return "live"
 

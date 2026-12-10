@@ -145,7 +145,8 @@ class MarketDataPipeline:
 
     # -- subscription ----------------------------------------------------------------------------------
     def subscription(self, now: datetime) -> Subscription:
-        """Front contract and the next one for each root, so the roll day is covered by both.
+        """Front contract and the next one for each root: the next contract is recorded before it
+        becomes front, so continuous series have both contracts around the roll.
         A finite replay subscribes to everything in it (its contracts may have expired since)."""
         if self.provider.finite:
             return Subscription((), trades=True, quotes=True)
@@ -204,7 +205,7 @@ class MarketDataPipeline:
         return accepted
 
     async def _publish_market(self, ev: MarketEvent) -> None:
-        if self.hub is None:
+        if self.hub is None or ev.contract_symbol != self.monitor.states[ev.root].contract_symbol:
             return
         last = self._last_market_pub.get(ev.root)
         if last is not None and (ev.ts_recv - last).total_seconds() < self.publish_interval_s:
@@ -355,6 +356,11 @@ class MarketDataPipeline:
         if periodic:
             self._last_feed_pub = now
 
+    @property
+    def failed(self) -> bool:
+        """True when the provider refused to start (configuration error): retrying cannot help."""
+        return any(st.connection == Connection.ERROR for st in self.monitor.states.values())
+
     async def _housekeeping_loop(self, stop: asyncio.Event) -> None:
         while not stop.is_set():
             try:
@@ -443,6 +449,7 @@ class MarketDataPipeline:
                         break  # stop requested
                     raise ProviderError("stream ended unexpectedly")
                 except ProviderConfigError as e:
+                    log.error("market_data_provider_config_error", extra={"error": str(e)})
                     self.monitor.set_connection(Connection.ERROR, self.clock(), str(e))
                     self._feed_event(QualityIssue.PROVIDER_ERROR, Severity.CRITICAL, f"configuration error: {e}")
                     break

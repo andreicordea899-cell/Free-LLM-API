@@ -54,6 +54,27 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Market data worker: runs the configured provider and publishes feed status through Redis.
+  # With ATLAS_MARKET_DATA_PROVIDER=none it exits immediately (nothing to run).
+  marketdata:
+    build:
+      context: ./backend
+      args:
+        ATLAS_EXTRAS: ${ATLAS_EXTRAS:-}
+    command: ["python", "-m", "atlas.marketdata.worker"]
+    healthcheck:
+      disable: true  # no HTTP server here; its liveness is the feed status it publishes (TTL in Redis)
+    env_file: .env
+    environment:
+      ATLAS_DATABASE_URL: postgresql+asyncpg://atlas:${POSTGRES_PASSWORD}@db:5432/atlas
+      ATLAS_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: on-failure
+
 volumes:
   db-data:
   redis-data:

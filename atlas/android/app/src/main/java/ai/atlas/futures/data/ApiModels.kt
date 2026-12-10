@@ -63,7 +63,76 @@ data class OverviewItemDto(
 )
 
 @Serializable
-data class FeedDto(val state: String, val provider: String)
+data class FeedDto(
+    val state: String,
+    val provider: String,
+    /** root -> feed health ("ok", "stale", "not_running", ...) */
+    val instruments: Map<String, String> = emptyMap(),
+)
+
+/* ------------------------------------------------------------------ market data (Phase 2) */
+
+@Serializable
+data class FeedSessionDto(
+    val session: String,
+    @SerialName("is_open") val isOpen: Boolean,
+    @SerialName("trading_date") val tradingDate: String,
+    val reason: String = "",
+    val source: String = "computed",
+)
+
+@Serializable
+data class FeedCountsDto(
+    val accepted: Long = 0,
+    val rejected: Long = 0,
+    val duplicates: Long = 0,
+    val gaps: Long = 0,
+    @SerialName("missing_events") val missingEvents: Long = 0,
+    @SerialName("out_of_order") val outOfOrder: Long = 0,
+    val delayed: Long = 0,
+)
+
+@Serializable
+data class FeedIssueDto(val issue: String, val severity: String, val ts: String, val message: String)
+
+/** One instrument's feed, as GET /market/{root}/status and the WebSocket "feed" event send it. */
+@Serializable
+data class InstrumentFeedDto(
+    val root: String,
+    @SerialName("front_contract") val frontContract: String,
+    @SerialName("front_contract_executable") val frontContractExecutable: Boolean = true,
+    val session: FeedSessionDto,
+    val provider: String? = null,
+    @SerialName("data_kind") val dataKind: String? = null,
+    val health: String,
+    val connection: String? = null,
+    @SerialName("contract_symbol") val contractSymbol: String? = null,
+    @SerialName("last_event_at") val lastEventAt: String? = null,
+    @SerialName("last_trade_price") val lastTradePrice: String? = null,
+    @SerialName("last_trade_at") val lastTradeAt: String? = null,
+    val bid: String? = null,
+    val ask: String? = null,
+    @SerialName("latency_p50_ms") val latencyP50Ms: Double? = null,
+    @SerialName("latency_p95_ms") val latencyP95Ms: Double? = null,
+    @SerialName("freshness_s") val freshnessS: Double? = null,
+    val counts: FeedCountsDto? = null,
+    @SerialName("last_issue") val lastIssue: FeedIssueDto? = null,
+    val error: String? = null,
+    val reconnects: Int? = null,
+    @SerialName("usable_for_signals") val usableForSignals: Boolean = false,
+    val reasons: List<String> = emptyList(),
+)
+
+@Serializable
+data class ProviderInfoDto(val name: String, val status: String, val verified: Boolean = false, val note: String? = null)
+
+@Serializable
+data class MarketStatusDto(
+    val time: String,
+    val state: String,
+    val provider: ProviderInfoDto,
+    val instruments: List<InstrumentFeedDto>,
+)
 
 @Serializable
 data class BrokerDto(val state: String, val adapter: String)

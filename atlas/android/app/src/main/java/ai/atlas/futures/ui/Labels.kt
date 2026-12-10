@@ -2,7 +2,9 @@ package ai.atlas.futures.ui
 
 import ai.atlas.futures.R
 import ai.atlas.futures.data.BrokerLabel
+import ai.atlas.futures.data.DataKindLabel
 import ai.atlas.futures.data.FeedLabel
+import ai.atlas.futures.data.HealthLabel
 import ai.atlas.futures.data.ServerUrlCheck
 import ai.atlas.futures.UiError
 import androidx.compose.runtime.Composable
@@ -13,6 +15,8 @@ fun FeedLabel.text(): String = stringResource(
     when (this) {
         FeedLabel.LIVE -> R.string.feed_live
         FeedLabel.DELAYED -> R.string.feed_delayed
+        FeedLabel.STALE -> R.string.feed_stale
+        FeedLabel.HISTORICAL -> R.string.feed_historical
         FeedLabel.SIMULATED -> R.string.feed_simulated
         FeedLabel.DISCONNECTED -> R.string.feed_disconnected
         FeedLabel.NOT_CONFIGURED -> R.string.feed_not_configured
@@ -62,3 +66,39 @@ fun UiError.text(): String = when (this) {
     UiError.Storage -> stringResource(R.string.error_storage)
     is UiError.Server -> message
 }
+
+@Composable
+fun DataKindLabel.text(): String = stringResource(
+    when (this) {
+        DataKindLabel.LIVE -> R.string.kind_live
+        DataKindLabel.DELAYED -> R.string.kind_delayed
+        DataKindLabel.HISTORICAL -> R.string.kind_historical
+        DataKindLabel.SIMULATED -> R.string.kind_simulated
+        DataKindLabel.NONE -> R.string.kind_none
+    },
+)
+
+/** A sentence shown under every non-live price so it can never be mistaken for live data. */
+@Composable
+fun DataKindLabel.warning(): String? = when (this) {
+    DataKindLabel.SIMULATED -> stringResource(R.string.kind_simulated_warning)
+    DataKindLabel.HISTORICAL -> stringResource(R.string.kind_historical_warning)
+    DataKindLabel.DELAYED -> stringResource(R.string.kind_delayed_warning)
+    DataKindLabel.LIVE, DataKindLabel.NONE -> null
+}
+
+@Composable
+fun HealthLabel.text(): String = stringResource(
+    when (this) {
+        HealthLabel.OK -> R.string.health_ok
+        HealthLabel.LAGGING -> R.string.health_lagging
+        HealthLabel.STALE -> R.string.health_stale
+        HealthLabel.MARKET_CLOSED -> R.string.health_market_closed
+        HealthLabel.DISCONNECTED -> R.string.health_disconnected
+        HealthLabel.ERROR -> R.string.health_error
+        HealthLabel.NOT_RUNNING -> R.string.health_not_running
+        HealthLabel.NOT_CONFIGURED -> R.string.health_not_configured
+        HealthLabel.REPLAY_FINISHED -> R.string.health_replay_finished
+        HealthLabel.UNKNOWN -> R.string.unknown
+    },
+)

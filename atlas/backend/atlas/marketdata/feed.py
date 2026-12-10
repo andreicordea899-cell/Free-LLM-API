@@ -133,9 +133,14 @@ class FeedMonitor:
         st.counts["accepted"] += 1
         st.last_event_at = ev.ts_recv
         st.latencies_ms.append(ev.latency_ms)
+        # Prices shown for an instrument always belong to ONE contract (the front contract being
+        # tracked); events of other subscribed contracts (e.g. the next one) count for freshness only.
+        if st.contract_symbol is None:
+            st.contract_symbol = ev.contract_symbol
+        if ev.contract_symbol != st.contract_symbol:
+            return
         if ev.kind == EventKind.TRADE:
             st.last_trade_price, st.last_trade_at = str(ev.price), ev.ts_event
-            st.contract_symbol = ev.contract_symbol if st.contract_symbol is None else st.contract_symbol
         elif ev.kind == EventKind.QUOTE:
             st.bid = str(ev.bid) if ev.bid is not None else None
             st.ask = str(ev.ask) if ev.ask is not None else None
@@ -164,8 +169,10 @@ class FeedMonitor:
                 }
 
     def set_front(self, root: str, symbol: str) -> None:
-        if root in self.states:
-            self.states[root].contract_symbol = symbol
+        st = self.states.get(root)
+        if st is not None and st.contract_symbol != symbol:
+            st.contract_symbol = symbol  # contract changed (roll): never show the old contract's prices
+            st.last_trade_price = st.last_trade_at = st.bid = st.ask = st.quote_at = None
 
     def raw(self) -> dict[str, dict]:
         return {r: st.to_dict() for r, st in self.states.items()}

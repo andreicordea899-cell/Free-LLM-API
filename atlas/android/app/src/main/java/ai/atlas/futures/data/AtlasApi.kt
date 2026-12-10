@@ -99,6 +99,7 @@ class AtlasApi(
     suspend fun contracts(root: String, count: Int = 4): List<ContractDto> =
         call("GET", "instruments/$root/contracts", ListSerializer(ContractDto.serializer()), query = mapOf("count" to "$count"))
     suspend fun systemStatus(): SystemStatusDto = call("GET", "system/status", SystemStatusDto.serializer())
+    suspend fun marketStatus(): MarketStatusDto = call("GET", "market/status", MarketStatusDto.serializer())
     suspend fun signals(limit: Int = 50): List<SignalDto> =
         call("GET", "signals", ListSerializer(SignalDto.serializer()), query = mapOf("limit" to "$limit"))
 

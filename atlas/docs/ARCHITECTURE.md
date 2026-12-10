@@ -34,8 +34,8 @@ Furnizor date CME (adaptor) ──▶ Market Data Engine        Broker (adaptor)
 
 | # | Modul | Responsabilitate | Intrări → ieșiri | Fază | Stare |
 |---|---|---|---|---|---|
-| 1 | Market Data Engine | Feed-uri real-time și istorice prin interfața `MarketDataProvider`; sesiuni, contracte, roll, reconectare, latență | provider → `market_bars`, tick-uri, evenimente | 2 | 🟡 schema `market_bars`, calendar contracte, sesiuni Globex |
-| 2 | Data Validation & Normalization | Duplicat, lipsă, timestamp, OHLC consistent, calitate (live/delayed/historical/simulated) | bare brute → bare validate + etichetă de calitate | 2 | 🟡 constrângeri DB (OHLC, serie↔contract, calitate) |
+| 1 | Market Data Engine | Feed-uri real-time și istorice prin interfața `MarketDataProvider`; sesiuni, contracte, roll, reconectare, latență | provider → `market_bars`, tick-uri, evenimente | 2 | 🟡 implementat (`atlas/marketdata`): simulator, fișiere, adaptor Databento **neverificat**; fără furnizor autorizat conectat. Vezi [MARKET-DATA.md](MARKET-DATA.md) |
+| 2 | Data Validation & Normalization | Duplicat, lipsă, timestamp, OHLC consistent, calitate (live/delayed/historical/simulated) | bare brute → bare validate + etichetă de calitate | 2 | ✅ normalizare + validare + jurnal de calitate append-only; poarta de date `usable_for_signals` |
 | 3 | Market Structure Intelligence | HH/HL, BOS/CHoCH, zone de lichiditate | bare → `ModuleOutput` | 4 | ⏳ |
 | 4 | Macro Intelligence Engine | Fed, rate, inflație, ocupare, creștere: mediu favorabil/neutru/nefavorabil per instrument | serii macro → context macro | 6 | ⏳ |
 | 5 | Global News Intelligence | Ingestie din surse verificate, deduplicare, relevanță, sentiment, prospețime | știri → evenimente clasificate | 6 | ⏳ |
@@ -50,8 +50,8 @@ Furnizor date CME (adaptor) ──▶ Market Data Engine        Broker (adaptor)
 | 14 | Execution Engine (cu protecții) | SIGNAL ONLY / CONFIRM & EXECUTE; protecții tehnice integrate; adaptor broker | semnal + confirmare → ordin → reconciliere | 10 | 🟡 mod de tranzacționare, emergency stop, audit |
 | 15 | Backtesting & Simulation | OHLCV/tick, comisioane, slippage, roll, walk-forward, Monte Carlo, paper trading | istoric → rezultate reproductibile | 9 | ⏳ |
 | 16 | Performance Analytics | PF, expectancy, DD, Sharpe/Sortino, MAE/MFE, defalcări | tranzacții → metrici | 9 | ⏳ |
-| 17 | Notification Engine | FCM push, WebSocket, deduplicare | evenimente → notificări | 7 | 🟡 hub WebSocket + Redis pub/sub |
-| 18 | Android Application | 15 ecrane, autentificare, status sincer | API → UI | 1→8 | 🟡 fundație + 7 ecrane funcționale |
+| 17 | Notification Engine | FCM push, WebSocket, deduplicare | evenimente → notificări | 7 | 🟡 hub WebSocket + Redis pub/sub; canale `feed` și `market` |
+| 18 | Android Application | 15 ecrane, autentificare, status sincer | API → UI | 1→8 | 🟡 fundație + 7 ecrane funcționale; starea datelor de piață (LIVE/ÎNTÂRZIAT/ISTORIC/SIMULAT) pe Piețe, NQ/ES/GC, Stare conexiuni |
 
 ### Contract standard pentru modulele analitice (fazele 3–4)
 
@@ -126,7 +126,9 @@ Fiecare modul analitic și fiecare strategie produce aceeași structură (spec. 
   - `FLAG_SECURE` în release.
 - **Fără credențiale de broker în aplicația mobilă.** Ele vor sta exclusiv în backend (faza 10).
 
-## Furnizori de date și brokeri (de decis în faza 2)
+## Furnizori de date și brokeri
+
+Faza 2: cercetarea furnizorilor, costurile și adaptoarele sunt în [MARKET-DATA.md](MARKET-DATA.md). Recomandarea pentru date este Databento; alegerea și abonamentul îi aparțin proprietarului proiectului.
 
 Datele CME în timp real sunt licențiate: necesită un furnizor autorizat și acordurile de exchange aferente (profesional sau non-profesional). Opțiuni uzuale, toate cu cont și cost:
 

@@ -6,6 +6,7 @@ import ai.atlas.futures.data.SecureStorageException
 import ai.atlas.futures.data.AtlasApi
 import ai.atlas.futures.data.ContractDto
 import ai.atlas.futures.data.LiveState
+import ai.atlas.futures.data.MarketStatusDto
 import ai.atlas.futures.data.OverviewItemDto
 import ai.atlas.futures.data.ServerUrlCheck
 import ai.atlas.futures.data.SignalDto
@@ -13,7 +14,10 @@ import ai.atlas.futures.data.SystemStatusDto
 import ai.atlas.futures.data.TokenStore
 import ai.atlas.futures.data.checkServerUrl
 import ai.atlas.futures.data.liveChannel
+import ai.atlas.futures.data.decodeFeedEvent
 import ai.atlas.futures.data.parseServerUrl
+import ai.atlas.futures.data.withFeed
+import ai.atlas.futures.data.withPrice
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,7 +31,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 enum class LiveConn { CONNECTING, CONNECTED, DISCONNECTED }
@@ -40,6 +47,7 @@ data class UiState(
     val error: UiError? = null,
     val overview: List<OverviewItemDto> = emptyList(),
     val status: SystemStatusDto? = null,
+    val market: MarketStatusDto? = null,
     val signals: List<SignalDto> = emptyList(),
     val contracts: Map<String, List<ContractDto>> = emptyMap(),
     val live: LiveConn = LiveConn.DISCONNECTED,
@@ -147,7 +155,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val ov = async { authed { it.overview() } }
                 val st = async { authed { it.systemStatus() } }
                 val sg = async { authed { it.signals() } }
-                _state.update { it.copy(overview = ov.await(), status = st.await(), signals = sg.await(), loading = false) }
+                // Market status is shown where available; its absence never hides the rest of the app.
+                val md = async {
+                    try {
+                        authed { it.marketStatus() }
+                    } catch (e: ApiException) {
+                        null
+                    }
+                }
+                _state.update {
+                    it.copy(overview = ov.await(), status = st.await(), signals = sg.await(), market = md.await(), loading = false)
+                }
                 ensureLive()
             } catch (e: ApiException) {
                 if (e.isUnauthorized) logout()
@@ -174,7 +192,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val client = api ?: break
                 val token = tokens.accessToken ?: break
                 var unauthorized = false
-                liveChannel(wsClient, client.webSocketUrl(), token, listOf("status", "signals"))
+                liveChannel(wsClient, client.webSocketUrl(), token, LIVE_CHANNELS)
                     .collect { ev ->
                         when (ev) {
                             LiveState.Connecting -> _state.update { it.copy(live = LiveConn.CONNECTING) }
@@ -220,7 +238,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refresh() // authoritative state comes from the REST endpoint
             }
             "signals" -> refresh()
+            "feed" -> decodeFeedEvent(ev.payload)?.let { feed -> _state.update { s -> s.copy(market = s.market?.withFeed(feed)) } }
+            "market" -> {
+                val p = ev.payload
+                val root = p.str("root") ?: return
+                val contract = p.str("contract_symbol") ?: return
+                _state.update { s ->
+                    s.copy(market = s.market?.withPrice(root, contract, p.str("data_kind"), p.str("last"), p.str("bid"), p.str("ask"), p.str("ts")))
+                }
+            }
         }
+    }
+
+    companion object {
+        val LIVE_CHANNELS = listOf("status", "signals", "feed", "market")
+
+        private fun JsonObject.str(key: String): String? =
+            this[key]?.takeUnless { it is JsonNull }?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
     }
 
     private fun ApiException.toUiError(): UiError = when {
