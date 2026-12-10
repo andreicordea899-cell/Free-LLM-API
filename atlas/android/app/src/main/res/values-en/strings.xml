@@ -30,6 +30,7 @@
     <string name="loading">Loading…</string>
     <string name="error_network">The server cannot be reached.</string>
     <string name="error_session">Session expired. Please sign in again.</string>
+    <string name="error_storage">The phone\'s secure storage is unavailable; the session cannot be saved.</string>
     <string name="signed_in_as">Signed in as %1$s</string>
     <string name="status_market_data">Market data</string>
     <string name="status_broker">Broker</string>

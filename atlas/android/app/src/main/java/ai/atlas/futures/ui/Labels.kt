@@ -59,5 +59,6 @@ fun UiError.text(): String = when (this) {
     )
     UiError.Network -> stringResource(R.string.error_network)
     UiError.Session -> stringResource(R.string.error_session)
+    UiError.Storage -> stringResource(R.string.error_storage)
     is UiError.Server -> message
 }

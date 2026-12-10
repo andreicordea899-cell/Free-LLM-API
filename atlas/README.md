@@ -8,6 +8,7 @@ Platformă de analiză pentru futures CME (**NQ, ES, GC**), cu backend propriu (
 - ✅ **Faza 1 este completă**: infrastructură, bază de date, API, WebSocket, securitate și fundația aplicației Android.
 - ⏳ Fazele 2–12 urmează: date de piață, cele 6 strategii, motorul de decizie, semnale, backtest și execuție.
 - Detalii: [docs/PHASE-1-REPORT.md](docs/PHASE-1-REPORT.md) și [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Audit de sistem nr. 1 (defecte găsite și reparate, rezultate de teste, limitări): [docs/AUDIT-1.md](docs/AUDIT-1.md). **ATLAS nu este gata de producție.**
 
 ## Structură
 
@@ -105,4 +106,4 @@ Atenție: testele backend **șterg datele** din baza de test la fiecare rulare. 
 | PUT | `/api/v1/system/trading-mode` | admin + frază de confirmare |
 | PUT | `/api/v1/system/emergency-stop` | trader activează / admin dezactivează |
 | GET | `/api/v1/signals`, `/signals/{id}`, `/signals/{id}/events` | autentificat |
-| WS | `/api/v1/ws` | autentificare prin primul mesaj `{"type":"auth","token":...}` |
+| WS | `/api/v1/ws` | autentificare prin primul mesaj `{"type":"auth","token":...}`; serverul închide cu 4401 la expirarea tokenului, iar clientul poate trimite din nou `auth` cu un token nou |

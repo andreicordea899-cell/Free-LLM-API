@@ -34,6 +34,7 @@
     <string name="loading">Se încarcă…</string>
     <string name="error_network">Serverul nu poate fi contactat.</string>
     <string name="error_session">Sesiunea a expirat. Autentifică-te din nou.</string>
+    <string name="error_storage">Stocarea securizată a telefonului nu este disponibilă; sesiunea nu poate fi salvată.</string>
     <string name="signed_in_as">Conectat ca %1$s</string>
     <!-- Status -->
     <string name="status_market_data">Date de piață</string>

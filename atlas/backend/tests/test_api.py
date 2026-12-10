@@ -19,7 +19,7 @@ def test_bootstrap_only_once(client):
     assert client.post("/api/v1/auth/bootstrap", json=ADMIN).status_code == 201
     r = client.post("/api/v1/auth/bootstrap", json={**ADMIN, "email": "x@example.com"})
     assert r.status_code == 409
-    assert r.json()["error"]["code"] == "http_error"
+    assert r.json()["error"]["code"] == "conflict"
 
 
 def test_password_policy(client):

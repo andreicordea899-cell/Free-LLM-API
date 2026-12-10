@@ -59,6 +59,8 @@ async def login(
     settings: Settings = Depends(get_settings_dep),
 ):
     await _limit(request, f"login:{client_ip(request)}", settings.login_rate_limit_per_minute)
+    # Per-account limit too, so credential stuffing spread over many IPs is still throttled.
+    await _limit(request, f"login-account:{body.email.lower()}", settings.login_rate_limit_per_minute)
     user = (await session.execute(select(User).where(User.email == body.email.lower()))).scalar_one_or_none()
     ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
     if not user or not ok or not user.is_active:
@@ -72,8 +74,12 @@ async def login(
 
 @router.post("/refresh", response_model=TokenPair)
 async def refresh(
-    body: RefreshIn, session: AsyncSession = Depends(get_session), settings: Settings = Depends(get_settings_dep)
+    body: RefreshIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings_dep),
 ):
+    await _limit(request, f"refresh:{client_ip(request)}", settings.login_rate_limit_per_minute * 3)
     try:
         payload = decode_token(settings, body.refresh_token, expected_kind="refresh")
         user = await session.get(User, uuid.UUID(payload["sub"]))

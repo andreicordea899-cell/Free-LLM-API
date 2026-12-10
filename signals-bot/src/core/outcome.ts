@@ -1,5 +1,5 @@
-import type { ExecutionConfig } from './settings.js';
-import type { Candle, Side } from './types.js';
+import { timeframeMs, type ExecutionConfig } from './settings.js';
+import type { Candle, Side, Timeframe } from './types.js';
 
 export type OutcomeStatus = 'pending' | 'open' | 'tp1' | 'tp2' | 'tp3' | 'stop' | 'breakeven' | 'time' | 'skipped';
 
@@ -69,4 +69,28 @@ export function trackOutcome(sig: TrackedSignal, after: Candle[], ex: ExecutionC
   const openR = (realized + remaining * dir * (last - entry)) / risk;
   const status: OutcomeStatus = tpsHit === 2 ? 'tp2' : tpsHit === 1 ? 'tp1' : 'open';
   return { status, rMultiple: openR, tpsHit, closed: false, lastPrice: last };
+}
+
+/** Anything that can return closed candles for a time range (the exchange clients implement this). */
+export interface CandleHistory {
+  history(symbol: string, tf: Timeframe, startTime: number, endTime: number): Promise<Candle[]>;
+}
+
+/**
+ * Fetch exactly the candles that follow the signal (up to the time stop) and track the outcome.
+ * Asking for the most recent N candles instead would, for a signal older than N bars, evaluate the
+ * trade on a window that starts long after the real entry bar.
+ */
+export async function fetchOutcome(
+  src: CandleHistory,
+  symbol: string,
+  tf: Timeframe,
+  sig: TrackedSignal,
+  ex: ExecutionConfig,
+  now: number = Date.now(),
+): Promise<Outcome> {
+  const startTime = sig.time + 1; // open time of the first bar after the signal bar
+  const endTime = Math.min(now, startTime + (ex.maxBarsInTrade + 1) * timeframeMs(tf));
+  if (endTime <= startTime) return { status: 'pending', rMultiple: 0, tpsHit: 0, closed: false };
+  return trackOutcome(sig, await src.history(symbol, tf, startTime, endTime), ex);
 }

@@ -35,25 +35,49 @@ class Hub:
             except Exception:  # one bad client must not break the others
                 log.exception("subscriber_failed")
 
-    async def publish(self, event: dict) -> None:
-        if self.redis is not None:
-            await self.redis.publish(CHANNEL, json.dumps(event, default=str))
-        else:
+    async def publish(self, event: dict) -> bool:
+        """Best effort: a Redis outage must not turn an already-committed change into an HTTP error.
+        Returns False when the event could not be published (clients resync on reconnect)."""
+        if self.redis is None:
             self._deliver(event)
+            return True
+        try:
+            await self.redis.publish(CHANNEL, json.dumps(event, default=str))
+            return True
+        except Exception:
+            log.warning("pubsub_publish_failed", extra={"event_type": event.get("type")})
+            return False
 
     async def start(self) -> None:
         if self.redis is None or self._task:
             return
 
         async def relay() -> None:
-            ps = self.redis.pubsub()
-            await ps.subscribe(CHANNEL)
-            try:
-                async for msg in ps.listen():
-                    if msg.get("type") == "message":
-                        self._deliver(json.loads(msg["data"]))
-            finally:
-                await ps.aclose()
+            # Reconnect forever: a dropped Redis connection must not silently stop live updates.
+            delay = 0.1
+            while True:
+                ps = self.redis.pubsub()
+                try:
+                    await ps.subscribe(CHANNEL)
+                    delay = 0.1
+                    async for msg in ps.listen():
+                        if msg.get("type") == "message":
+                            try:
+                                event = json.loads(msg["data"])
+                            except (ValueError, TypeError):
+                                log.warning("pubsub_bad_payload")
+                                continue
+                            if isinstance(event, dict):
+                                self._deliver(event)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.warning("pubsub_relay_disconnected", extra={"retry_s": delay})
+                finally:
+                    with contextlib.suppress(Exception):
+                        await ps.aclose()
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 5.0)
 
         self._task = asyncio.create_task(relay())
 

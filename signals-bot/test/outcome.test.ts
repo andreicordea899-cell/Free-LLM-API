@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { trackOutcome } from '../src/core/outcome.js';
+import { fetchOutcome, trackOutcome } from '../src/core/outcome.js';
 import { DEFAULT_EXECUTION } from '../src/core/settings.js';
 import type { Candle } from '../src/core/types.js';
 
@@ -51,5 +51,39 @@ describe('trackOutcome', () => {
     const o = trackOutcome(sig, [bar(1, 100, 100.5, 97, 97.5)], DEFAULT_EXECUTION);
     expect(o.rMultiple).toBeLessThan(-1);
     expect(o.rMultiple).toBeGreaterThan(-1.2);
+  });
+});
+
+describe('fetchOutcome (journal window)', () => {
+  // Signal at bar 10; price rallies through every target in bars 11-13, then drifts far away.
+  const series: Candle[] = [];
+  for (let i = 0; i < 200; i++) {
+    if (i <= 10) series.push(bar(i, 100, 100.5, 99.5, 100));
+    else if (i <= 13) series.push(bar(i, 100 + (i - 11) * 2, 102 + (i - 11) * 2.5, 99.6 + (i - 11) * 2, 102 + (i - 11) * 2));
+    else series.push(bar(i, 150, 151, 149, 150));
+  }
+  const s10 = { ...sig, time: 11 * H - 1 };
+  const calls: [number, number][] = [];
+  const src = {
+    async history(_s: string, _tf: '1h', start: number, end: number) {
+      calls.push([start, end]);
+      return series.filter((c) => c.openTime >= start && c.openTime < end && c.closeTime < end);
+    },
+  };
+
+  it('requests the bars right after the signal, not the latest ones', async () => {
+    const now = 200 * H;
+    const o = await fetchOutcome(src, 'X', '1h', s10, noCost, now);
+    expect(calls.at(-1)![0]).toBe(11 * H);
+    expect(calls.at(-1)![1]).toBe(11 * H + (noCost.maxBarsInTrade + 1) * H);
+    expect(o.status).toBe('tp3');
+    expect(o.rMultiple).toBeCloseTo(2);
+    // The pre-audit approach (most recent maxBars+2 candles) would have "entered" at 150 and skipped.
+    const recent = series.slice(-(noCost.maxBarsInTrade + 2));
+    expect(trackOutcome(s10, recent, noCost).status).toBe('skipped');
+  });
+
+  it('is pending when no bar has closed since the signal', async () => {
+    expect((await fetchOutcome(src, 'X', '1h', s10, noCost, 11 * H)).status).toBe('pending');
   });
 });

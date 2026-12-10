@@ -1,6 +1,8 @@
 package ai.atlas.futures
 
 import ai.atlas.futures.data.ApiException
+import ai.atlas.futures.data.CLOSE_UNAUTHORIZED
+import ai.atlas.futures.data.SecureStorageException
 import ai.atlas.futures.data.AtlasApi
 import ai.atlas.futures.data.ContractDto
 import ai.atlas.futures.data.LiveState
@@ -23,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -46,6 +50,7 @@ sealed interface UiError {
     data object Network : UiError
     data object Session : UiError
     data class Server(val message: String) : UiError
+    data object Storage : UiError
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -60,6 +65,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
     private var api: AtlasApi? = tokens.serverUrl?.let(::buildApi)
     private var liveJob: Job? = null
+    private val wsClient = AtlasApi.defaultClient() // one client (one connection pool) for every reconnect
 
     init {
         if (_state.value.loggedIn) refresh()
@@ -90,6 +96,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // On the login screen a 401 means wrong credentials, not an expired session.
                 val err = if (e.isUnauthorized) UiError.Server(e.message) else e.toUiError()
                 _state.update { it.copy(loading = false, error = err) }
+            } catch (e: SecureStorageException) {
+                tokens.clearSession()
+                _state.update { it.copy(loading = false, error = UiError.Storage) }
             }
         }
     }
@@ -102,17 +111,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearError() = _state.update { it.copy(error = null) }
 
+    private val refreshLock = Mutex()
+
+    /** Exchanges the refresh token for a new pair. Concurrent callers share one refresh: whoever waits
+     *  on the lock and finds the access token already replaced simply reuses it. */
+    private suspend fun refreshTokens(client: AtlasApi, staleAccess: String?) = refreshLock.withLock {
+        if (tokens.accessToken != staleAccess) return@withLock
+        val rt = tokens.refreshToken ?: throw ApiException(401, "unauthorized", "no refresh token")
+        val pair = client.refresh(rt)
+        try {
+            tokens.accessToken = pair.accessToken
+            tokens.refreshToken = pair.refreshToken
+        } catch (e: SecureStorageException) {
+            throw ApiException(401, "unauthorized", "secure storage unavailable")
+        }
+    }
+
     /** Runs [block]; on a 401 tries one token refresh, then retries once. */
     private suspend fun <T> authed(block: suspend (AtlasApi) -> T): T {
         val client = api ?: throw ApiException(401, "unauthorized", "no session")
+        val used = tokens.accessToken
         return try {
             block(client)
         } catch (e: ApiException) {
             if (!e.isUnauthorized) throw e
-            val rt = tokens.refreshToken ?: throw e
-            val pair = client.refresh(rt)
-            tokens.accessToken = pair.accessToken
-            tokens.refreshToken = pair.refreshToken
+            refreshTokens(client, used)
             block(client)
         }
     }
@@ -140,7 +163,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Keeps a WebSocket open while logged in; reconnects with backoff. */
+    /** Keeps a WebSocket open while logged in; reconnects with backoff. The server closes with 4401
+     *  when the access token expires: then the token is refreshed first, so the app never loops on a
+     *  dead token. A refused refresh ends the session. */
     private fun ensureLive() {
         if (liveJob?.isActive == true) return
         liveJob = viewModelScope.launch {
@@ -148,7 +173,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             while (_state.value.loggedIn) {
                 val client = api ?: break
                 val token = tokens.accessToken ?: break
-                liveChannel(AtlasApi.defaultClient(), client.webSocketUrl(), token, listOf("status", "signals"))
+                var unauthorized = false
+                liveChannel(wsClient, client.webSocketUrl(), token, listOf("status", "signals"))
                     .collect { ev ->
                         when (ev) {
                             LiveState.Connecting -> _state.update { it.copy(live = LiveConn.CONNECTING) }
@@ -157,9 +183,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 _state.update { it.copy(live = LiveConn.CONNECTED) }
                             }
                             is LiveState.Event -> onLiveEvent(ev)
-                            is LiveState.Closed, is LiveState.Failed -> _state.update { it.copy(live = LiveConn.DISCONNECTED) }
+                            is LiveState.Closed -> {
+                                unauthorized = ev.code == CLOSE_UNAUTHORIZED
+                                _state.update { it.copy(live = LiveConn.DISCONNECTED) }
+                            }
+                            is LiveState.Failed -> _state.update { it.copy(live = LiveConn.DISCONNECTED) }
                         }
                     }
+                if (unauthorized) {
+                    try {
+                        refreshTokens(client, token)
+                        continue // fresh token: reconnect at once
+                    } catch (e: ApiException) {
+                        if (e.isUnauthorized) {
+                            logout()
+                            _state.update { it.copy(error = UiError.Session) }
+                            break
+                        } // network problem: fall through to the backoff
+                    }
+                }
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(60_000L)
             }

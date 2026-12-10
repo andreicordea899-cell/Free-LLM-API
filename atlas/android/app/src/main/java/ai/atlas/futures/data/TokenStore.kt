@@ -4,11 +4,14 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+class SecureStorageException(cause: Throwable) : Exception("secure storage unavailable", cause)
 
 /**
  * Stores session tokens encrypted with an AES-256-GCM key that lives in the Android Keystore
@@ -32,11 +35,25 @@ class TokenStore(context: Context) {
         return gen.generateKey()
     }
 
-    private fun encrypt(plain: String): String {
+    private fun encryptOnce(plain: String): String {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, key())
         val out = c.iv + c.doFinal(plain.toByteArray(Charsets.UTF_8))
         return Base64.encodeToString(out, Base64.NO_WRAP)
+    }
+
+    /** A Keystore key can become unusable (OS upgrade, restored backup). Recreate it once, then give up
+     *  with [SecureStorageException] rather than crashing or falling back to plaintext. */
+    private fun encrypt(plain: String): String = try {
+        encryptOnce(plain)
+    } catch (e: GeneralSecurityException) {
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias) }
+        prefs.edit().remove("access").remove("refresh").apply()
+        try {
+            encryptOnce(plain)
+        } catch (e2: GeneralSecurityException) {
+            throw SecureStorageException(e2)
+        }
     }
 
     private fun decrypt(enc: String): String? = runCatching {

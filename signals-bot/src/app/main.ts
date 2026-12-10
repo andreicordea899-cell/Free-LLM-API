@@ -2,7 +2,7 @@ import './style.css';
 import { aggregate, runBacktest, type BacktestResult, type BacktestStats } from '../core/backtest.js';
 import { createExchange } from '../core/exchange.js';
 import { WARMUP_BARS } from '../core/features.js';
-import { trackOutcome, type OutcomeStatus } from '../core/outcome.js';
+import { fetchOutcome, type OutcomeStatus } from '../core/outcome.js';
 import { formatPrice, scan, type ScanResult, type WatchItem } from '../core/scanner.js';
 import { DEFAULT_SETTINGS, TIMEFRAMES, isTimeframe, timeframeMs, validateSettings, type AppSettings } from '../core/settings.js';
 import type { Signal } from '../core/types.js';
@@ -166,11 +166,7 @@ async function refreshJournal() {
       if (!exchanges.has(exId)) exchanges.set(exId, createExchange(exId));
       const ex = exchanges.get(exId)!;
       const s = entry.signal;
-      const tf = timeframeMs(s.timeframe);
-      const barsSince = Math.ceil((Date.now() - s.time) / tf) + 2;
-      const need = Math.min(barsSince, state.settings.execution.maxBarsInTrade + 2, 1000);
-      const candles = await ex.recentCandles(s.symbol, s.timeframe, need);
-      entry.outcome = trackOutcome(s, candles, state.settings.execution);
+      entry.outcome = await fetchOutcome(ex, s.symbol, s.timeframe, s, state.settings.execution);
       entry.checkedAt = Date.now();
     } catch {
       /* keep previous outcome */

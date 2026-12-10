@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,6 +27,15 @@ class Settings(BaseSettings):
     # enabled by default and the system reports that state truthfully.
     market_data_provider: str = "none"
     broker_adapter: str = "none"
+
+    @model_validator(mode="after")
+    def _production_guards(self) -> Settings:
+        if self.env == "production":
+            if "atlas:atlas@" in self.database_url:
+                raise ValueError("ATLAS_DATABASE_URL uses the development default credentials")
+            if self.database_url.startswith("sqlite"):
+                raise ValueError("production requires PostgreSQL")
+        return self
 
     @field_validator("jwt_secret")
     @classmethod

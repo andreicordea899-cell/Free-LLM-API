@@ -4,6 +4,10 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
@@ -20,6 +24,9 @@ sealed interface LiveState {
     data class Failed(val message: String) : LiveState
 }
 
+/** Close code the server uses for a missing, invalid or expired access token. */
+const val CLOSE_UNAUTHORIZED = 4401
+
 /** WebSocket to /api/v1/ws: authenticates with the access token, subscribes, emits events. */
 fun liveChannel(client: OkHttpClient, url: String, token: String, channels: List<String>): Flow<LiveState> = callbackFlow {
     trySend(LiveState.Connecting)
@@ -27,7 +34,7 @@ fun liveChannel(client: OkHttpClient, url: String, token: String, channels: List
         Request.Builder().url(url).build(),
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                webSocket.send("""{"type":"auth","token":"$token"}""")
+                webSocket.send(buildJsonObject { put("type", "auth"); put("token", token) }.toString())
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -35,12 +42,24 @@ fun liveChannel(client: OkHttpClient, url: String, token: String, channels: List
                 when (val type = obj["type"]?.jsonPrimitive?.content) {
                     "hello" -> {
                         trySend(LiveState.Connected(obj))
-                        val list = channels.joinToString(",") { "\"$it\"" }
-                        webSocket.send("""{"type":"subscribe","channels":[$list]}""")
+                        webSocket.send(
+                            buildJsonObject {
+                                put("type", "subscribe")
+                                put("channels", buildJsonArray { channels.forEach { add(JsonPrimitive(it)) } })
+                            }.toString(),
+                        )
                     }
                     null, "pong", "subscribed" -> Unit
                     else -> trySend(LiveState.Event(type, obj))
                 }
+            }
+
+            // The server closes first (e.g. 4401 when the access token expires). OkHttp waits for us to
+            // answer the close frame; without this the flow would hang forever looking "connected".
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                trySend(LiveState.Closed(code, reason))
+                close()
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {

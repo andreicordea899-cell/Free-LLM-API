@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -67,7 +68,13 @@ class AtlasApi(
                     val env = runCatching { AtlasJson.decodeFromString(ErrorEnvelope.serializer(), text).error }.getOrNull()
                     throw ApiException(resp.code, env?.code ?: "http_${resp.code}", env?.message ?: resp.message, env?.requestId)
                 }
-                AtlasJson.decodeFromString(serializer, text)
+                try {
+                    AtlasJson.decodeFromString(serializer, text)
+                } catch (e: SerializationException) {
+                    throw ApiException(resp.code, "bad_response", "Unexpected response from server")
+                } catch (e: IllegalArgumentException) {
+                    throw ApiException(resp.code, "bad_response", "Unexpected response from server")
+                }
             }
         } catch (e: IOException) {
             throw ApiException(0, "network_error", e.message ?: "Network error")

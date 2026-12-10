@@ -200,6 +200,12 @@ def front_contract(root: str, on: date) -> Contract:
     return contract_chain(root, on, 1)[0]
 
 
+def front_contract_at(root: str, at: datetime) -> Contract:
+    """The executable contract at instant `at`. Uses the Globex trade date, so the evening session
+    (from 18:00 ET) already trades the next day's front contract."""
+    return front_contract(root, session_at(root, at).trading_date)
+
+
 def parse_symbol(symbol: str, around: date | None = None) -> Contract:
     """Parse NQZ6 / NQZ2026. One-digit years resolve to the decade closest to `around`."""
     s = symbol.strip().upper()
@@ -240,15 +246,21 @@ def session_at(root: str, at: datetime) -> SessionStatus:
     et = at.astimezone(ET)
     t = et.time()
     wd = et.weekday()
-    trading_date = et.date() + timedelta(days=1) if t >= time(18, 0) else et.date()
-    while trading_date.weekday() >= 5:
+    # The session that opens at 18:00 ET belongs to the next calendar day...
+    session_date = et.date() + timedelta(days=1) if t >= time(18, 0) else et.date()
+    while session_date.weekday() >= 5:
+        session_date += timedelta(days=1)
+    # ...and since nothing settles on an exchange holiday (full or abbreviated), trades are booked to
+    # the next business day: the Globex trade date.
+    trading_date = session_date
+    while not cal.is_business_day(trading_date):
         trading_date += timedelta(days=1)
 
     if wd == 5 or (wd == 6 and t < time(18, 0)) or (wd == 4 and t >= time(17, 0)):
         return SessionStatus(SessionType.CLOSED, False, trading_date, "weekend")
     if time(17, 0) <= t < time(18, 0):
         return SessionStatus(SessionType.MAINTENANCE, False, trading_date, "daily maintenance halt")
-    if trading_date in cal.full_closure_holidays(trading_date.year):
+    if session_date in cal.full_closure_holidays(session_date.year):
         return SessionStatus(SessionType.CLOSED, False, trading_date, "exchange holiday (computed calendar)")
     if et.date() in cal.full_closure_holidays(et.date().year) and t < time(18, 0):
         return SessionStatus(SessionType.CLOSED, False, trading_date, "exchange holiday (computed calendar)")

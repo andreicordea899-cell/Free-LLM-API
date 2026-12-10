@@ -78,7 +78,7 @@ async def overview(session: AsyncSession = Depends(get_session)):
     return [
         MarketOverviewItem(
             instrument=_instrument_out(i),
-            front_contract=_contract_out(contract_chain(i.root, now.date(), 1)[0]),
+            front_contract=_contract_out(contract_chain(i.root, session_at(i.root, now).trading_date, 1)[0]),
             session=_session_out(i.root, now),
         )
         for i in rows
@@ -96,7 +96,8 @@ async def contracts(
     root: str, on: date | None = None, count: int = Query(4, ge=1, le=12), session: AsyncSession = Depends(get_session)
 ):
     inst = await _get(session, root)
-    return [_contract_out(c) for c in contract_chain(inst.root, on or datetime.now(UTC).date(), count)]
+    on = on or session_at(inst.root, datetime.now(UTC)).trading_date  # Globex trade date, not the UTC date
+    return [_contract_out(c) for c in contract_chain(inst.root, on, count)]
 
 
 @router.get("/{root}/session", response_model=SessionOut)

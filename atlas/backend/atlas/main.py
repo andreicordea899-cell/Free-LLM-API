@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -19,9 +22,11 @@ from atlas.core.ratelimit import RateLimiter
 from atlas.db.session import Database
 from atlas.services.contracts import sync_contract_calendar
 from atlas.services.pubsub import Hub
+from atlas.services.signals import expiry_loop
 
 log = logging.getLogger("atlas")
 API_PREFIX = "/api/v1"
+_RID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -50,7 +55,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "broker": settings.broker_adapter,
             },
         )
+        expiry_task = asyncio.create_task(expiry_loop(app.state.db.sessionmaker))
         yield
+        expiry_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await expiry_task
         await app.state.hub.stop()
         if app.state.redis is not None:
             await app.state.redis.aclose()
@@ -61,7 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
         docs_url=f"{API_PREFIX}/docs" if settings.env != "production" else None,
-        openapi_url=f"{API_PREFIX}/openapi.json",
+        openapi_url=f"{API_PREFIX}/openapi.json" if settings.env != "production" else None,
     )
     install_error_handlers(app)
     if settings.cors_origins:
@@ -74,7 +83,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
-        rid = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        rid = request.headers.get("X-Request-ID", "")
+        if not _RID.fullmatch(rid):  # never log/echo arbitrary client input
+            rid = uuid.uuid4().hex
         token = request_id_var.set(rid)
         start = time.perf_counter()
         try:
@@ -87,7 +98,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         status_code=429,
                         headers={"Retry-After": "60"},
                     )
-            response = await call_next(request)
+            try:
+                response = await call_next(request)
+            except Exception:  # last resort; keeps the request id in the log line and the response
+                log.exception("unhandled_error")
+                response = JSONResponse(
+                    {"error": {"code": "internal_error", "message": "Internal server error", "request_id": rid}},
+                    status_code=500,
+                )
             response.headers["X-Request-ID"] = rid
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["Cache-Control"] = "no-store"

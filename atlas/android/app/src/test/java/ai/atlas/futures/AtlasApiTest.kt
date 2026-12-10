@@ -116,4 +116,15 @@ class AtlasApiTest {
         val https = AtlasApi(okhttp3.HttpUrl.Builder().scheme("https").host("atlas.example.com").build(), { null })
         assertEquals("wss://atlas.example.com/api/v1/ws", https.webSocketUrl())
     }
+
+    @Test fun nonJsonSuccessBodyBecomesApiExceptionNotACrash() = runTest {
+        // e.g. a captive portal or misconfigured proxy answering 200 with HTML
+        server.enqueue(MockResponse().setResponseCode(200).setBody("<html>login to wifi</html>"))
+        try {
+            api.systemStatus()
+            fail("expected ApiException")
+        } catch (e: ApiException) {
+            assertEquals("bad_response", e.code)
+        }
+    }
 }
