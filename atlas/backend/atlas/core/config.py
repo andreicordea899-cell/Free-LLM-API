@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,7 +25,17 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # Market data / broker adapters are configured in later phases; none is
     # enabled by default and the system reports that state truthfully.
-    market_data_provider: str = "none"
+    market_data_provider: str = Field(default="none", pattern="^(none|simulated|file|databento)$")
+    market_data_roots: list[str] = ["NQ", "ES", "GC"]
+    market_data_file: str | None = None
+    market_data_in_process: bool = False  # run the ingestion pipeline inside the API process (single worker only)
+    market_data_bar_timeframe: str = "1m"
+    market_data_depth: bool = False
+    simulator_seed: int = 7
+    databento_api_key: SecretStr | None = None  # server-side only; never sent to the app
+    databento_dataset: str = "GLBX.MDP3"
+    feed_stale_after_s: float = 10.0  # silence while the market is open => STALE
+    feed_delayed_after_ms: float = 2000.0  # median latency above this => DELAYED (lagging)
     broker_adapter: str = "none"
 
     @model_validator(mode="after")

@@ -13,7 +13,7 @@ from atlas.core.security import decode_token
 from atlas.services.system import system_status
 
 router = APIRouter()
-CHANNELS = {"status", "signals", "market"}
+CHANNELS = {"status", "signals", "market", "feed"}
 MAX_MESSAGE_CHARS = 4096
 AUTH_TIMEOUT_S = 10
 CLOSE_UNAUTHORIZED = 4401
@@ -31,7 +31,7 @@ async def _authenticate(app, token: object):
     try:
         async with app.state.db.sessionmaker() as session:
             user = await user_from_token(token, app.state.settings, session)
-            status = await system_status(session, app.state.settings)
+            status = await system_status(session, app.state.settings, getattr(app.state, "feed_registry", None))
         exp = float(decode_token(app.state.settings, token, expected_kind="access")["exp"])
     except (HTTPException, jwt.InvalidTokenError, KeyError, ValueError) as e:
         raise _Unauthorized from e

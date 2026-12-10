@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from enum import StrEnum
 
@@ -18,11 +18,14 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    Time,
     UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from atlas.domain.calendar import DayKind
 
 
 class Base(DeclarativeBase):
@@ -116,6 +119,10 @@ class Contract(Base):
     first_notice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     roll_date: Mapped[date] = mapped_column(Date)
     date_source: Mapped[DateSource] = mapped_column(_enum(DateSource, "date_source"))
+    provider_expiration: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    provider_tick_size: Mapped[Decimal | None] = mapped_column(Numeric(18, 9), nullable=True)
+    reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reconciliation: Mapped[dict] = mapped_column(JSONB, default=dict)
     instrument: Mapped[Instrument] = relationship(back_populates="contracts")
 
 
@@ -136,6 +143,52 @@ class MarketBar(Base):
     volume: Mapped[int] = mapped_column(BigInteger)
     quality: Mapped[DataQuality] = mapped_column(_enum(DataQuality, "data_quality"))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    trading_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    trade_count: Mapped[int] = mapped_column(Integer, default=0)
+    has_gaps: Mapped[bool] = mapped_column(Boolean, default=False)
+    complete: Mapped[bool] = mapped_column(Boolean, default=True)
+    source_contract: Mapped[str | None] = mapped_column(String(16), nullable=True)  # continuous series only
+
+
+class DataQualityEvent(Base):
+    """Append-only log of validation and feed events (DB trigger forbids UPDATE/DELETE)."""
+
+    __tablename__ = "data_quality_events"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32))
+    root: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    contract_symbol: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    issue: Mapped[str] = mapped_column(String(48))
+    severity: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str] = mapped_column(Text)
+    details: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class TradingSessionRow(Base):
+    __tablename__ = "trading_sessions"
+    root: Mapped[str] = mapped_column(ForeignKey("instruments.root"), primary_key=True)
+    trading_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    opens_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closes_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    segments: Mapped[list] = mapped_column(JSONB, default=list)
+    source: Mapped[str] = mapped_column(String(32))
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CalendarOverrideRow(Base):
+    __tablename__ = "calendar_overrides"
+    __table_args__ = (UniqueConstraint("day", "root", name="uq_calendar_override_day_root"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[date] = mapped_column(Date)
+    root: Mapped[str] = mapped_column(String(8))
+    kind: Mapped[DayKind] = mapped_column(_enum(DayKind, "day_kind"))
+    halt_et: Mapped[time | None] = mapped_column(Time, nullable=True)
+    source: Mapped[str] = mapped_column(String(32))
+    reference: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Signal(Base):

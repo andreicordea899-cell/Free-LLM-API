@@ -68,7 +68,9 @@ def migrated():
 @pytest.fixture
 def clean(migrated):
     run_sql(
-        "TRUNCATE users, audit_log, signal_events, signals, market_bars, contracts RESTART IDENTITY CASCADE",
+        "TRUNCATE users, audit_log, signal_events, signals, market_bars, contracts, market_events_raw, market_ticks, "
+        "market_quotes, market_book_updates, data_quality_events, trading_sessions, calendar_overrides "
+        "RESTART IDENTITY CASCADE",
         """UPDATE system_settings SET value = '{"mode": "SIGNAL_ONLY"}' WHERE key = 'trading_mode'""",
         """UPDATE system_settings SET value = '{"active": false}' WHERE key = 'emergency_stop'""",
     )

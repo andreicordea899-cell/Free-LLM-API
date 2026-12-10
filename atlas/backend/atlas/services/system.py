@@ -15,10 +15,12 @@ from atlas.db.models import SystemSetting, TradingMode
 
 class FeedState(StrEnum):
     NOT_CONFIGURED = "not_configured"
-    DISCONNECTED = "disconnected"
-    DELAYED = "delayed"
+    DISCONNECTED = "disconnected"  # also: worker not running, provider error
+    STALE = "stale"  # connected, market open, but no data within the freshness limit
+    DELAYED = "delayed"  # delayed data or latency above the limit
     LIVE = "live"
-    SIMULATED = "simulated"
+    HISTORICAL = "historical"  # replay of recorded data
+    SIMULATED = "simulated"  # generated data, never market data
 
 
 class BrokerState(StrEnum):
@@ -48,15 +50,22 @@ async def trading_mode(session: AsyncSession) -> TradingMode:
     return TradingMode((await get_setting(session, "trading_mode"))["mode"])
 
 
-async def system_status(session: AsyncSession, settings: Settings) -> dict:
+async def system_status(session: AsyncSession, settings: Settings, feed_registry=None) -> dict:
+    from atlas.services.market_status import aggregate_state, feed_views
+
     mode = await trading_mode(session)
     estop = (await get_setting(session, "emergency_stop"))["active"]
-    feed = FeedState.NOT_CONFIGURED if settings.market_data_provider == "none" else FeedState.DISCONNECTED
+    views = await feed_views(feed_registry, settings)
+    feed = FeedState(aggregate_state(settings.market_data_provider, views))
     broker = BrokerState.NOT_CONFIGURED if settings.broker_adapter == "none" else BrokerState.DISCONNECTED
     execution_available = mode is TradingMode.CONFIRM_AND_EXECUTE and broker is BrokerState.CONNECTED and not estop
     return {
         "time": datetime.now(UTC).isoformat(),
-        "market_data": {"state": feed.value, "provider": settings.market_data_provider},
+        "market_data": {
+            "state": feed.value,
+            "provider": settings.market_data_provider,
+            "instruments": {v["root"]: v["health"] for v in views},
+        },
         "broker": {"state": broker.value, "adapter": settings.broker_adapter},
         "trading_mode": mode.value,
         "emergency_stop": estop,

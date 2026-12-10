@@ -48,14 +48,18 @@ def test_probability_requires_calibration(clean):
 
 
 def test_continuous_series_cannot_carry_a_contract(clean):
+    # Since migration 0003 a continuous bar must also name the contract it was taken from (source_contract).
     bar = """INSERT INTO market_bars (ts, root, series, contract_symbol, timeframe, provider, open, high, low, close,
-        volume, quality) VALUES (now(), 'NQ', '{series}', '{sym}', '1m', 'sim', 1, 2, 0.5, 1.5, 10, 'simulated')"""
-    run_sql(bar.format(series="continuous_back_adjusted", sym=""))
-    run_sql(bar.format(series="contract", sym="NQH7"))
+        volume, quality, source_contract) VALUES (now(), 'NQ', '{series}', '{sym}', '1m', 'sim', 1, 2, 0.5, 1.5, 10,
+        'simulated', {src})"""
+    run_sql(bar.format(series="continuous_back_adjusted", sym="", src="'NQH7'"))
+    run_sql(bar.format(series="contract", sym="NQH7", src="NULL"))
     with pytest.raises(asyncpg.CheckViolationError):
-        run_sql(bar.format(series="continuous_back_adjusted", sym="NQH7"))
+        run_sql(bar.format(series="continuous_back_adjusted", sym="NQH7", src="'NQH7'"))
     with pytest.raises(asyncpg.CheckViolationError):
-        run_sql(bar.format(series="contract", sym=""))
+        run_sql(bar.format(series="contract", sym="", src="NULL"))
+    with pytest.raises(asyncpg.CheckViolationError):  # continuous bar with no traceable source contract
+        run_sql(bar.format(series="continuous_unadjusted", sym="", src="NULL"))
 
 
 def test_ohlc_consistency_enforced(clean):

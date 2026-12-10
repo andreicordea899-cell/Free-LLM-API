@@ -14,13 +14,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
-from atlas.api.routes import auth, health, instruments, signals, system, ws
+from atlas.api.routes import auth, health, instruments, market, signals, system, ws
 from atlas.core.config import Settings, get_settings
 from atlas.core.errors import install_error_handlers
 from atlas.core.logging import configure_logging, request_id_var
 from atlas.core.ratelimit import RateLimiter
 from atlas.db.session import Database
+from atlas.marketdata.feed import MemoryFeedRegistry, RedisFeedRegistry
 from atlas.services.contracts import sync_contract_calendar
+from atlas.services.market_calendar import load_overrides
 from atlas.services.pubsub import Hub
 from atlas.services.signals import expiry_loop
 
@@ -41,12 +43,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.limiter = RateLimiter(app.state.redis)
         app.state.hub = Hub(app.state.redis)
         await app.state.hub.start()
+        # Feed status is published by the market data worker; with Redis every API process sees it.
+        app.state.feed_registry = RedisFeedRegistry(app.state.redis) if app.state.redis else MemoryFeedRegistry()
         try:
             async with app.state.db.sessionmaker() as s:
+                await load_overrides(s)
                 n = await sync_contract_calendar(s, datetime.now(UTC).date())
             log.info("contract_calendar_synced", extra={"contracts": n})
         except Exception:
             log.exception("contract_calendar_sync_failed")  # readiness endpoint will report the DB problem
+        md_stop, md_task = asyncio.Event(), None
+        if settings.market_data_in_process and settings.market_data_provider != "none":
+            # Development convenience: run the market data pipeline inside the API process.
+            from atlas.marketdata.worker import build_pipeline, prepare
+
+            pipeline = build_pipeline(settings, app.state.db, app.state.feed_registry, app.state.hub)
+            try:
+                await prepare(app.state.db)
+            except Exception:
+                log.exception("market_data_prepare_failed")  # the pipeline still runs; readiness shows the DB
+            md_task = asyncio.create_task(pipeline.run(md_stop))
         log.info(
             "startup",
             extra={
@@ -57,6 +73,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         expiry_task = asyncio.create_task(expiry_loop(app.state.db.sessionmaker))
         yield
+        if md_task is not None:
+            md_stop.set()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(md_task, timeout=10)
         expiry_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await expiry_task
@@ -129,6 +149,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         instruments.router,
         system.router,
         signals.router,
+        market.router,
         ws.router,
     ):
         app.include_router(r, prefix=API_PREFIX)

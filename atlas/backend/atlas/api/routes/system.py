@@ -22,7 +22,7 @@ async def status(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings_dep),
 ):
-    return await sysvc.system_status(session, settings)
+    return await sysvc.system_status(session, settings, getattr(request.app.state, "feed_registry", None))
 
 
 @router.get("/trading-mode", response_model=TradingModeOut)

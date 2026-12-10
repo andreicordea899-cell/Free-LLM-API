@@ -17,7 +17,7 @@ provider adapter may override them with exchange-published values.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from zoneinfo import ZoneInfo
@@ -35,6 +35,12 @@ class ExpiryRule(StrEnum):
 
 
 HOLIDAY_HALT = time(13, 0)  # 12:00 CT early halt on abbreviated-session holidays
+# Day after Thanksgiving early halt by asset class (US Eastern). Equity index 13:15 ET (12:15 CT) per
+# third-party 2026 schedules; metals 13:45 ET (12:45 CT) per CME's 2015 Thanksgiving schedule. Both are
+# COMPUTED and must be reconciled with the current-year CME holiday notice (calendar overrides).
+EARLY_CLOSE_HALT = {"equity_index": time(13, 15), "metal": time(13, 45)}
+GLOBEX_OPEN = time(18, 0)
+GLOBEX_CLOSE = time(17, 0)
 
 
 class SessionType(StrEnum):
@@ -237,9 +243,45 @@ class SessionStatus:
     source: str = "computed"
 
 
+@dataclass(frozen=True)
+class DaySchedule:
+    """How one *calendar* day (US Eastern) is traded for an instrument."""
+
+    day: date
+    kind: cal.DayKind
+    halt_et: time | None
+    source: str  # "computed" or the override's source (e.g. "cme_official", "provider")
+    reference: str = ""
+
+
+def computed_day_schedule(root: str, d: date) -> DaySchedule:
+    spec = get_spec(root)
+    if d in cal.full_closure_holidays(d.year):
+        return DaySchedule(d, cal.DayKind.CLOSED, None, "computed")
+    if d in cal.abbreviated_session_holidays(d.year):
+        return DaySchedule(d, cal.DayKind.ABBREVIATED, HOLIDAY_HALT, "computed")
+    if d in cal.early_close_dates(d.year):
+        return DaySchedule(d, cal.DayKind.EARLY_CLOSE, EARLY_CLOSE_HALT.get(spec.asset_class, HOLIDAY_HALT), "computed")
+    return DaySchedule(d, cal.DayKind.NORMAL, None, "computed")
+
+
+def day_schedule(root: str, d: date) -> DaySchedule:
+    """Authoritative override if one is loaded, else the computed calendar."""
+    o = cal.get_override(root, d)
+    if o is not None:
+        return DaySchedule(d, o.kind, o.halt_et, o.source, o.reference)
+    return computed_day_schedule(root, d)
+
+
+def is_trade_date(root: str, d: date) -> bool:
+    """A Globex trade date: a weekday that settles (not a full closure, not an abbreviated holiday)."""
+    return d.weekday() < 5 and day_schedule(root, d).kind not in (cal.DayKind.CLOSED, cal.DayKind.ABBREVIATED)
+
+
 def session_at(root: str, at: datetime) -> SessionStatus:
-    """CME Globex schedule: Sun 18:00 ET -> Fri 17:00 ET with a daily 17:00-18:00 halt.
-    Holidays come from the computed fallback calendar (see calendar.py)."""
+    """CME Globex schedule: Sun 18:00 ET -> Fri 17:00 ET with a daily 17:00-18:00 halt, holidays,
+    abbreviated holiday sessions and early closes. Times are US Eastern, so daylight-saving
+    transitions are handled by the time zone database (18:00 ET is 23:00 UTC in winter, 22:00 in summer)."""
     if at.tzinfo is None:
         raise ValueError("`at` must be timezone-aware")
     spec = get_spec(root)
@@ -247,29 +289,109 @@ def session_at(root: str, at: datetime) -> SessionStatus:
     t = et.time()
     wd = et.weekday()
     # The session that opens at 18:00 ET belongs to the next calendar day...
-    session_date = et.date() + timedelta(days=1) if t >= time(18, 0) else et.date()
+    session_date = et.date() + timedelta(days=1) if t >= GLOBEX_OPEN else et.date()
     while session_date.weekday() >= 5:
         session_date += timedelta(days=1)
     # ...and since nothing settles on an exchange holiday (full or abbreviated), trades are booked to
     # the next business day: the Globex trade date.
     trading_date = session_date
-    while not cal.is_business_day(trading_date):
+    while not is_trade_date(root, trading_date):
         trading_date += timedelta(days=1)
 
-    if wd == 5 or (wd == 6 and t < time(18, 0)) or (wd == 4 and t >= time(17, 0)):
-        return SessionStatus(SessionType.CLOSED, False, trading_date, "weekend")
-    if time(17, 0) <= t < time(18, 0):
-        return SessionStatus(SessionType.MAINTENANCE, False, trading_date, "daily maintenance halt")
-    if session_date in cal.full_closure_holidays(session_date.year):
-        return SessionStatus(SessionType.CLOSED, False, trading_date, "exchange holiday (computed calendar)")
-    if et.date() in cal.full_closure_holidays(et.date().year) and t < time(18, 0):
-        return SessionStatus(SessionType.CLOSED, False, trading_date, "exchange holiday (computed calendar)")
-    if et.date() in cal.abbreviated_session_holidays(et.date().year):
-        if HOLIDAY_HALT <= t < time(18, 0):
-            return SessionStatus(SessionType.CLOSED, False, trading_date, "holiday early halt (computed calendar)")
-        if t < HOLIDAY_HALT:
-            return SessionStatus(SessionType.ETH, True, trading_date, "abbreviated holiday session (computed calendar)")
-    note = "early close day (computed calendar)" if trading_date in cal.early_close_dates(trading_date.year) else ""
-    if et.date() == trading_date and spec.rth_start <= t < spec.rth_end:
-        return SessionStatus(SessionType.RTH, True, trading_date, note or "regular trading hours")
-    return SessionStatus(SessionType.ETH, True, trading_date, note or "electronic trading hours")
+    today = day_schedule(root, et.date())
+    upcoming = day_schedule(root, session_date)
+    src = today.source if today.kind != cal.DayKind.NORMAL else upcoming.source
+
+    def status(kind: SessionType, is_open: bool, reason: str, source: str = src) -> SessionStatus:
+        return SessionStatus(kind, is_open, trading_date, reason, source)
+
+    if wd == 5 or (wd == 6 and t < GLOBEX_OPEN) or (wd == 4 and t >= GLOBEX_CLOSE):
+        return status(SessionType.CLOSED, False, "weekend", "computed")
+    if GLOBEX_CLOSE <= t < GLOBEX_OPEN:
+        return status(SessionType.MAINTENANCE, False, "daily maintenance halt", "computed")
+    if upcoming.kind == cal.DayKind.CLOSED:
+        return status(SessionType.CLOSED, False, "exchange holiday", upcoming.source)
+    if today.kind == cal.DayKind.CLOSED and t < GLOBEX_OPEN:
+        return status(SessionType.CLOSED, False, "exchange holiday", today.source)
+    if today.kind in (cal.DayKind.ABBREVIATED, cal.DayKind.EARLY_CLOSE) and today.halt_et is not None:
+        if today.halt_et <= t < GLOBEX_OPEN:
+            reason = "holiday early halt" if today.kind == cal.DayKind.ABBREVIATED else "early close"
+            return status(SessionType.CLOSED, False, reason, today.source)
+        if today.kind == cal.DayKind.ABBREVIATED and t < today.halt_et:
+            return status(SessionType.ETH, True, "abbreviated holiday session", today.source)
+    rth_end = spec.rth_end
+    if today.kind == cal.DayKind.EARLY_CLOSE and today.halt_et is not None:
+        rth_end = min(rth_end, today.halt_et)
+    note = "early close day" if today.kind == cal.DayKind.EARLY_CLOSE else ""
+    if et.date() == trading_date and spec.rth_start <= t < rth_end:
+        return status(SessionType.RTH, True, note or "regular trading hours")
+    return status(SessionType.ETH, True, note or "electronic trading hours")
+
+
+@dataclass(frozen=True)
+class SessionSegment:
+    start: datetime  # UTC
+    end: datetime  # UTC
+    session: SessionType
+
+
+@dataclass(frozen=True)
+class TradingDaySchedule:
+    """Everything that trades for one Globex trade date (may span several calendar days around holidays)."""
+
+    root: str
+    trading_date: date
+    segments: tuple[SessionSegment, ...]
+    kind: str  # normal | early_close | holiday_closed
+    source: str
+
+    @property
+    def opens_at(self) -> datetime | None:
+        return self.segments[0].start if self.segments else None
+
+    @property
+    def closes_at(self) -> datetime | None:
+        return self.segments[-1].end if self.segments else None
+
+
+def _transition_points(root: str, d: date) -> list[datetime]:
+    spec = get_spec(root)
+    times = {time(0, 0), GLOBEX_CLOSE, GLOBEX_OPEN, spec.rth_start, spec.rth_end, HOLIDAY_HALT}
+    times |= set(EARLY_CLOSE_HALT.values())
+    o = cal.get_override(root, d)
+    if o is not None and o.halt_et is not None:
+        times.add(o.halt_et)
+    return sorted(datetime.combine(d, x, tzinfo=ET) for x in times)
+
+
+def trading_day_schedule(root: str, trading_date: date) -> TradingDaySchedule:
+    """Open intervals (UTC) whose Globex trade date is `trading_date`. Computed from session_at at
+    every point where the state can change, so it is consistent with it by construction."""
+    points: list[datetime] = []
+    d = trading_date - timedelta(days=6)
+    while d <= trading_date:
+        points.extend(_transition_points(root, d))
+        d += timedelta(days=1)
+    points.append(datetime.combine(trading_date + timedelta(days=1), time(0, 0), tzinfo=ET))
+    segments: list[SessionSegment] = []
+    sources: set[str] = set()
+    for a, b in zip(points, points[1:], strict=False):
+        if a >= b:
+            continue
+        st = session_at(root, a)
+        if not st.is_open or st.trading_date != trading_date:
+            continue
+        sources.add(st.source)
+        a_utc, b_utc = a.astimezone(UTC), b.astimezone(UTC)
+        if segments and segments[-1].end == a_utc and segments[-1].session == st.session:
+            segments[-1] = SessionSegment(segments[-1].start, b_utc, st.session)
+        else:
+            segments.append(SessionSegment(a_utc, b_utc, st.session))
+    if not is_trade_date(root, trading_date):
+        kind = "holiday_closed"
+    elif day_schedule(root, trading_date).kind == cal.DayKind.EARLY_CLOSE:
+        kind = "early_close"
+    else:
+        kind = "normal"
+    source = next(iter(sources - {"computed"}), "computed")
+    return TradingDaySchedule(root, trading_date, tuple(segments), kind, source)

@@ -7,7 +7,8 @@ schedule. Two kinds of holidays are distinguished:
     Thanksgiving): Globex trades but halts early (12:00 CT = 13:00 ET) and there
     is no regular session / settlement on that date.
 Both kinds are non-business days for expiry / notice-date arithmetic.
-The day after Thanksgiving is an early-close day (flagged, timing not modelled).
+The day after Thanksgiving is an early-close day (halt time per asset class in
+instruments.py, unverified against the current-year CME notice).
 CME occasionally changes these (e.g. a Good Friday session when payrolls are
 released), so provider-published schedules must override this calendar.
 Anything derived from this module is marked source="computed" so it is never
@@ -16,7 +17,10 @@ confused with exchange-published data.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+import threading
+from dataclasses import dataclass
+from datetime import date, time, timedelta
+from enum import StrEnum
 from functools import lru_cache
 
 
@@ -132,3 +136,49 @@ def subtract_business_days(d: date, n: int) -> date:
 
 def third_friday(year: int, month: int) -> date:
     return _nth_weekday(year, month, 4, 3)
+
+
+# --- Authoritative overrides -------------------------------------------------------------------
+# The computed calendar above is a fallback. Exchange-published schedules (CME holiday notices,
+# provider calendars) are loaded as overrides and always win over the computed rules.
+
+
+class DayKind(StrEnum):
+    NORMAL = "normal"
+    CLOSED = "closed"  # no trading at all on this calendar day
+    ABBREVIATED = "abbreviated"  # holiday: trades until an early halt, no settlement that day
+    EARLY_CLOSE = "early_close"  # business day (settles) with an early halt
+
+
+@dataclass(frozen=True)
+class CalendarOverride:
+    day: date
+    root: str  # instrument root, or "*" for every instrument
+    kind: DayKind
+    halt_et: time | None = None  # for ABBREVIATED / EARLY_CLOSE (US Eastern time)
+    source: str = "cme_official"
+    reference: str = ""  # URL / notice id the entry was taken from
+
+
+_overrides: dict[tuple[date, str], CalendarOverride] = {}
+_lock = threading.Lock()
+
+
+def set_overrides(items: list[CalendarOverride]) -> None:
+    """Replace the active override set (loaded from the database at startup / on change)."""
+    for o in items:
+        if o.kind in (DayKind.ABBREVIATED, DayKind.EARLY_CLOSE) and o.halt_et is None:
+            raise ValueError(f"override {o.day} {o.root}: {o.kind} needs halt_et")
+    with _lock:
+        _overrides.clear()
+        _overrides.update({(o.day, o.root): o for o in items})
+
+
+def get_override(root: str, d: date) -> CalendarOverride | None:
+    with _lock:
+        return _overrides.get((d, root)) or _overrides.get((d, "*"))
+
+
+def active_overrides() -> list[CalendarOverride]:
+    with _lock:
+        return sorted(_overrides.values(), key=lambda o: (o.day, o.root))

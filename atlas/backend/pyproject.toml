@@ -18,6 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+databento = ["databento>=0.40"]
 dev = [
   "pytest>=8.2",
   "pytest-asyncio>=0.23",
@@ -47,3 +48,7 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
 # FastAPI dependency injection idiom: Depends(...) in parameter defaults.
 ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+# SQL statements are kept on long lines for readability.
+"atlas/marketdata/repository.py" = ["E501"]
