@@ -2,6 +2,7 @@ package ai.atlas.futures.ui
 
 import ai.atlas.futures.MainViewModel
 import ai.atlas.futures.R
+import ai.atlas.futures.ui.screens.ChartScreen
 import ai.atlas.futures.ui.screens.ConnectionScreen
 import ai.atlas.futures.ui.screens.DashboardScreen
 import ai.atlas.futures.ui.screens.InstrumentScreen
@@ -121,6 +122,7 @@ private fun AppShell(vm: MainViewModel) {
                         InstrumentScreen(root, state, onLoadContracts = vm::loadContracts)
                     }
                     composable(Screen.Signals.route) { SignalsScreen(state) }
+                    composable(Screen.Charts.route) { ChartScreen(state, onSelect = vm::selectChart, onReload = vm::loadChart) }
                     composable(Screen.Settings.route) { SettingsScreen(state, onLogout = vm::logout) }
                     composable(Screen.Connection.route) { ConnectionScreen(state) }
                     Screen.entries.filter { !it.available }.forEach { s ->

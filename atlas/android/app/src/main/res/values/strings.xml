@@ -129,4 +129,15 @@
     <string name="md_bar_close">Ultima bară (închidere)</string>
     <string name="md_sources">Surse configurate</string>
     <string name="md_unavailable">Starea datelor de piață nu este disponibilă.</string>
+    <string name="chart_error">Graficul nu a putut fi încărcat: %1$s</string>
+    <string name="chart_attribution">Grafice desenate cu TradingView Lightweight Charts™ (tradingview.com). Prețurile vin doar de la serverul ATLAS, nu de la TradingView.</string>
+    <string name="chart_not_for_signals">nu pentru semnale</string>
+    <string name="chart_data_age">date vechi de %1$d min</string>
+    <string name="chart_kind_unknown">tip de date necunoscut</string>
+    <string name="chart_empty">Nu există bare pentru această selecție. ATLAS nu completează golurile și nu inventează date.</string>
+    <string name="chart_entry">Intrare</string>
+    <string name="chart_stop">SL</string>
+    <string name="chart_target">TP</string>
+    <string name="settings_licenses">Licențe</string>
+    <string name="settings_licenses_body">TradingView Lightweight Charts™, Copyright © 2026 TradingView, Inc., https://www.tradingview.com/ — licență Apache 2.0. Biblioteca doar desenează graficele; datele sunt ale ATLAS.</string>
 </resources>

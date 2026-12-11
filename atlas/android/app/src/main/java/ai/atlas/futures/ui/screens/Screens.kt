@@ -376,6 +376,9 @@ fun SettingsScreen(state: UiState, onLogout: () -> Unit) = Page {
         Text(stringResource(R.string.settings_mode_note), color = AtlasColors.Muted, style = MaterialTheme.typography.bodySmall)
     }
     Panel { Text(stringResource(R.string.settings_language), color = AtlasColors.Muted) }
+    Panel(title = stringResource(R.string.settings_licenses)) {
+        Text(stringResource(R.string.settings_licenses_body), color = AtlasColors.Muted, style = MaterialTheme.typography.bodySmall)
+    }
     OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.logout)) }
     Text("v${BuildConfig.VERSION_NAME}", color = AtlasColors.Muted, style = MaterialTheme.typography.bodySmall)
 }

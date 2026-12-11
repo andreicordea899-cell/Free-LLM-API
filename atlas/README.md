@@ -46,6 +46,8 @@ Workflow-ul `.github/workflows/atlas.yml` construiește APK-ul la fiecare push c
    - **Build-ul debug** acceptă `http://` doar către adrese locale (ex. `http://192.168.1.20:8000`, PC-ul tău din aceeași rețea Wi-Fi).
    - **Build-ul release** acceptă doar `https://`.
 
+Ecranul **Grafice** folosește TradingView Lightweight Charts™ (inclus în aplicație) cu datele serverului ATLAS, nu datele TradingView. Detalii: [docs/CHARTS.md](docs/CHARTS.md).
+
 ## Pornire backend
 
 ### Varianta A: Docker (recomandat)

@@ -1,6 +1,8 @@
 package ai.atlas.futures
 
 import ai.atlas.futures.data.ApiException
+import ai.atlas.futures.data.BarsDto
+import ai.atlas.futures.data.chartWindow
 import ai.atlas.futures.data.CLOSE_UNAUTHORIZED
 import ai.atlas.futures.data.SecureStorageException
 import ai.atlas.futures.data.AtlasApi
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonNull
@@ -51,7 +54,19 @@ data class UiState(
     val signals: List<SignalDto> = emptyList(),
     val contracts: Map<String, List<ContractDto>> = emptyMap(),
     val live: LiveConn = LiveConn.DISCONNECTED,
+    val chart: ChartState = ChartState(),
 )
+
+/** Bars shown by the chart screen. [bars] belong to [root]/[timeframe] only when [key] matches. */
+data class ChartState(
+    val root: String = "NQ",
+    val timeframe: String = "5m",
+    val loading: Boolean = false,
+    val bars: BarsDto? = null,
+    val error: String? = null,
+) {
+    val key get() = "$root|$timeframe"
+}
 
 sealed interface UiError {
     data class Url(val reason: ServerUrlCheck.Reason) : UiError
@@ -170,6 +185,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: ApiException) {
                 if (e.isUnauthorized) logout()
                 _state.update { it.copy(loading = false, error = e.toUiError()) }
+            }
+        }
+    }
+
+    fun selectChart(root: String, timeframe: String) {
+        _state.update { it.copy(chart = it.chart.copy(root = root, timeframe = timeframe, bars = null, error = null)) }
+        loadChart()
+    }
+
+    /** Fetches bars for the selected chart from the source ATLAS currently shows for that instrument
+     *  (never mixing sources), over a window that reaches back far enough for old (historical) data. */
+    fun loadChart() {
+        val sel = _state.value.chart
+        _state.update { it.copy(chart = it.chart.copy(loading = true)) }
+        viewModelScope.launch {
+            val feed = _state.value.market?.instruments?.firstOrNull { it.root == sel.root }
+            val window = chartWindow(sel.timeframe, Instant.now(), feed?.dataAgeS)
+            try {
+                val bars = authed { it.bars(sel.root, sel.timeframe, window, feed?.activeSource ?: feed?.provider) }
+                _state.update { s ->
+                    if (s.chart.key != sel.key) s else s.copy(chart = s.chart.copy(loading = false, bars = bars, error = null))
+                }
+            } catch (e: ApiException) {
+                if (e.isUnauthorized) logout()
+                _state.update { s ->
+                    if (s.chart.key != sel.key) s else s.copy(chart = s.chart.copy(loading = false, error = e.message))
+                }
             }
         }
     }

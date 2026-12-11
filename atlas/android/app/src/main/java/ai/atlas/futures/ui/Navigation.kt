@@ -26,7 +26,7 @@ enum class Screen(val route: String, @StringRes val title: Int, val icon: ImageV
     ES("instrument/ES", R.string.nav_es, Icons.Filled.ShowChart, 1),
     GC("instrument/GC", R.string.nav_gc, Icons.Filled.ShowChart, 1),
     Signals("signals", R.string.nav_signals, Icons.Filled.Bolt, 1),
-    Charts("charts", R.string.nav_charts, Icons.Filled.CandlestickChart, 8),
+    Charts("charts", R.string.nav_charts, Icons.Filled.CandlestickChart, 2),
     Strategies("strategies", R.string.nav_strategies, Icons.Filled.Hub, 3),
     Macro("macro", R.string.nav_macro, Icons.Filled.AccountBalance, 6),
     News("news", R.string.nav_news, Icons.Filled.Newspaper, 6),
@@ -40,7 +40,7 @@ enum class Screen(val route: String, @StringRes val title: Int, val icon: ImageV
     val available get() = phase <= CURRENT_PHASE
 
     companion object {
-        const val CURRENT_PHASE = 1
+        const val CURRENT_PHASE = 2
         fun fromRoute(route: String?): Screen = entries.firstOrNull { it.route == route } ?: Dashboard
     }
 }

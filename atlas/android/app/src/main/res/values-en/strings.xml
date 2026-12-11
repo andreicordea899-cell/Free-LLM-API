@@ -120,4 +120,15 @@
     <string name="md_bar_close">Last bar (close)</string>
     <string name="md_sources">Configured sources</string>
     <string name="md_unavailable">Market data status is not available.</string>
+    <string name="chart_error">The chart could not be loaded: %1$s</string>
+    <string name="chart_attribution">Charts drawn with TradingView Lightweight Charts™ (tradingview.com). Prices come only from the ATLAS server, not from TradingView.</string>
+    <string name="chart_not_for_signals">not for signals</string>
+    <string name="chart_data_age">data %1$d min old</string>
+    <string name="chart_kind_unknown">unknown data kind</string>
+    <string name="chart_empty">No bars for this selection. ATLAS does not fill gaps or invent data.</string>
+    <string name="chart_entry">Entry</string>
+    <string name="chart_stop">SL</string>
+    <string name="chart_target">TP</string>
+    <string name="settings_licenses">Licenses</string>
+    <string name="settings_licenses_body">TradingView Lightweight Charts™, Copyright © 2026 TradingView, Inc., https://www.tradingview.com/ — Apache License 2.0. The library only draws the charts; the data comes from ATLAS.</string>
 </resources>

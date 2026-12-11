@@ -100,6 +100,17 @@ class AtlasApi(
         call("GET", "instruments/$root/contracts", ListSerializer(ContractDto.serializer()), query = mapOf("count" to "$count"))
     suspend fun systemStatus(): SystemStatusDto = call("GET", "system/status", SystemStatusDto.serializer())
     suspend fun marketStatus(): MarketStatusDto = call("GET", "market/status", MarketStatusDto.serializer())
+    suspend fun bars(root: String, timeframe: String, window: ChartWindow, provider: String? = null): BarsDto =
+        call(
+            "GET", "market/$root/bars", BarsDto.serializer(),
+            query = buildMap {
+                put("timeframe", timeframe)
+                put("start", window.start.toString())
+                put("end", window.end.toString())
+                put("limit", "${window.limit}")
+                provider?.let { put("provider", it) }
+            },
+        )
     suspend fun signals(limit: Int = 50): List<SignalDto> =
         call("GET", "signals", ListSerializer(SignalDto.serializer()), query = mapOf("limit" to "$limit"))
 
