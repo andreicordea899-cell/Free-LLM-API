@@ -1,6 +1,0 @@
-TradingView Lightweight Charts™
-Copyright (c) 2026 TradingView, Inc. https://www.tradingview.com/
-
-lightweight-charts 5.4.0 (npm, Apache License 2.0), bundled unmodified as
-lightweight-charts.standalone.production.js. The library only draws charts: every price
-shown comes from the ATLAS backend, never from TradingView.
