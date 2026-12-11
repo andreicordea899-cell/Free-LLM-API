@@ -12,6 +12,8 @@ import ai.atlas.futures.data.displayContract
 import ai.atlas.futures.data.healthLabel
 import ai.atlas.futures.data.overallSeverity
 import ai.atlas.futures.data.showsDataKind
+import ai.atlas.futures.data.shownKind
+import ai.atlas.futures.data.dataAgeMinutes
 import ai.atlas.futures.data.Severity
 import ai.atlas.futures.data.SignalDto
 import ai.atlas.futures.data.brokerLabel
@@ -184,7 +186,7 @@ private fun InstrumentRow(item: OverviewItemDto, modifier: Modifier = Modifier, 
             Text(item.instrument.root, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             Text(item.instrument.name, color = AtlasColors.Muted, style = MaterialTheme.typography.bodySmall)
             if (feed != null) {
-                val kind = dataKindLabel(feed.dataKind)
+                val kind = dataKindLabel(feed.shownKind())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Chip(if (feed.showsDataKind()) kind.text() else healthLabel(feed.health).text(), feed.overallSeverity().color())
                     feed.lastTradePrice?.let { Text(it, style = Mono) }
@@ -226,22 +228,32 @@ fun FeedCard(feed: InstrumentFeedDto?, state: UiState) {
             Text(stringResource(R.string.md_unavailable), color = AtlasColors.Muted)
             return@Panel
         }
-        val kind = dataKindLabel(feed.dataKind)
+        val kind = dataKindLabel(feed.shownKind())
         val health = healthLabel(feed.health)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(feed.root, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Chip(if (feed.showsDataKind()) kind.text() else health.text(), feed.overallSeverity().color())
         }
         kind.warning()?.let { Text(it, color = AtlasColors.Warning, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold) }
+        if (feed.fallback) {
+            Text(stringResource(R.string.md_fallback, kind.text()), color = AtlasColors.Warning, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+        }
+        feed.dataAgeMinutes()?.let {
+            Text(stringResource(R.string.md_data_age, it), color = AtlasColors.Warning, style = MaterialTheme.typography.bodySmall)
+        }
         StatusRow(stringResource(R.string.md_connection), health.text(), health.severity())
-        val providerName = feed.provider ?: state.market?.provider?.name ?: "—"
+        val providerName = feed.activeSource ?: feed.provider ?: state.market?.provider?.name ?: "—"
         val verified = state.market?.provider?.verified ?: true
         KeyValue(stringResource(R.string.md_provider), if (verified) providerName else "$providerName (${stringResource(R.string.md_provider_unverified)})")
         KeyValue(stringResource(R.string.md_contract), feed.displayContract())
         KeyValue(stringResource(R.string.session), "${sessionText(feed.session.session)} · ${feed.session.tradingDate}")
         feed.error?.let { Text(it, color = AtlasColors.Short, style = MaterialTheme.typography.bodySmall) }
         if (kind != DataKindLabel.NONE && feed.showsDataKind()) {
-            KeyValue(stringResource(R.string.md_last), feed.lastTradePrice ?: "—")
+            if (feed.lastTradePrice == null && feed.lastBarClose != null) {
+                KeyValue(stringResource(R.string.md_bar_close), "${feed.lastBarClose} · ${feed.lastBarAt?.take(16)?.replace('T', ' ') ?: ""} UTC")
+            } else {
+                KeyValue(stringResource(R.string.md_last), feed.lastTradePrice ?: "—")
+            }
             KeyValue(stringResource(R.string.md_bid_ask), "${feed.bid ?: "—"} / ${feed.ask ?: "—"}")
             KeyValue(stringResource(R.string.md_latency), "${feed.latencyP50Ms?.ms() ?: "—"} / ${feed.latencyP95Ms?.ms() ?: "—"}")
             KeyValue(
@@ -252,6 +264,15 @@ fun FeedCard(feed: InstrumentFeedDto?, state: UiState) {
                 KeyValue(stringResource(R.string.md_quality), stringResource(R.string.md_quality_value, it.accepted.toInt(), it.rejected.toInt(), it.missingEvents.toInt()))
             }
             feed.lastIssue?.let { KeyValue(stringResource(R.string.md_last_issue), it.issue) }
+        }
+        if (feed.sources.size > 1) {
+            Text(stringResource(R.string.md_sources), color = AtlasColors.Muted, style = MaterialTheme.typography.labelMedium)
+            feed.sources.forEach { src ->
+                val h = healthLabel(src.health)
+                val k = dataKindLabel(src.dataKind)
+                val label = (if (src.active) "▶ " else "   ") + (src.provider ?: "—")
+                StatusRow(label, "${if (h.severity() == Severity.ERROR) "—" else k.text()} · ${h.text()}", if (src.active) feed.overallSeverity() else h.severity())
+            }
         }
         StatusRow(
             stringResource(R.string.md_signals_allowed),

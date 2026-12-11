@@ -11,7 +11,7 @@ import json
 import statistics
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
 from atlas.domain.instruments import front_contract_at, session_at
@@ -78,6 +78,11 @@ class FeedState:
     error: str | None = None
     connected_since: datetime | None = None
     reconnects: int = 0
+    expected_delay_s: float | None = 0.0  # delay implied by the licence (0 live, 600 delayed, None historical)
+    stale_after_s: float | None = None  # this source's own silence limit (e.g. 3 polls for a REST poller)
+    last_bar_close: str | None = None  # provider-supplied bars (e.g. a historical poller)
+    last_bar_at: datetime | None = None  # END time of that bar
+    last_bar_timeframe: str | None = None
 
     def to_dict(self) -> dict:
         def iso(x):
@@ -106,12 +111,26 @@ class FeedState:
             "error": self.error,
             "connected_since": iso(self.connected_since),
             "reconnects": self.reconnects,
+            "expected_delay_s": self.expected_delay_s,
+            "stale_after_s": self.stale_after_s,
+            "last_bar_close": self.last_bar_close,
+            "last_bar_at": iso(self.last_bar_at),
+            "last_bar_timeframe": self.last_bar_timeframe,
         }
 
 
 class FeedMonitor:
-    def __init__(self, provider: str, data_kind: DataKind, roots: list[str]):
-        self.states = {r: FeedState(r, provider, data_kind) for r in roots}
+    def __init__(self, provider: str, data_kind: DataKind, roots: list[str], expected_delay_s: float | None = 0.0):
+        self.states = {r: FeedState(r, provider, data_kind, expected_delay_s=expected_delay_s) for r in roots}
+
+    def set_kind(self, data_kind: DataKind, expected_delay_s: float | None) -> None:
+        for st in self.states.values():
+            if st.data_kind != data_kind:  # another licence: prices of the old one are not shown
+                st.last_trade_price = st.last_trade_at = st.bid = st.ask = st.quote_at = None
+                st.last_bar_close = st.last_bar_at = st.last_bar_timeframe = None
+                st.latencies_ms.clear()
+            st.data_kind = data_kind
+            st.expected_delay_s = expected_delay_s
 
     def set_connection(self, conn: Connection, now: datetime, error: str | None = None) -> None:
         for st in self.states.values():
@@ -145,6 +164,12 @@ class FeedMonitor:
             st.bid = str(ev.bid) if ev.bid is not None else None
             st.ask = str(ev.ask) if ev.ask is not None else None
             st.quote_at = ev.ts_event
+        elif ev.kind == EventKind.BAR and ev.close is not None:
+            from .candles import TIMEFRAME_SECONDS  # noqa: PLC0415
+
+            end = ev.ts_event + timedelta(seconds=TIMEFRAME_SECONDS.get(ev.timeframe or "", 0))
+            if st.last_bar_at is None or end >= st.last_bar_at:
+                st.last_bar_close, st.last_bar_at, st.last_bar_timeframe = str(ev.close), end, ev.timeframe
 
     def on_rejected(self, root: str | None) -> None:
         if root in self.states:
@@ -173,6 +198,7 @@ class FeedMonitor:
         if st is not None and st.contract_symbol != symbol:
             st.contract_symbol = symbol  # contract changed (roll): never show the old contract's prices
             st.last_trade_price = st.last_trade_at = st.bid = st.ask = st.quote_at = None
+            st.last_bar_close = st.last_bar_at = st.last_bar_timeframe = None
 
     def raw(self) -> dict[str, dict]:
         return {r: st.to_dict() for r, st in self.states.items()}
@@ -230,9 +256,25 @@ def describe(
             "reasons": ["market data worker is not running"],
         }
     last = _dt(raw.get("last_event_at"))
+    if raw.get("expected_delay_s", 0.0) is None:
+        # Historical source (poller): no wall-clock data expectation; liveness = its heartbeats.
+        hb = _dt(raw.get("last_heartbeat_at"))
+        last = max((t for t in (last, hb) if t is not None), default=None)
     freshness = (now - last).total_seconds() if last else None
+    worker_silence_s = stale_after_s  # the worker publishes every second whatever its sources do
+    stale_after_s = max(stale_after_s, float(raw.get("stale_after_s") or 0.0))
     conn = raw.get("connection")
     p50 = raw.get("latency_p50_ms")
+    expected = raw.get("expected_delay_s", 0.0)
+    # LAGGING = later than the source's licence implies (live: > delayed_after_ms; 10-minute delayed
+    # data: > 10 min + delayed_after_ms). Historical data has no wall-clock expectation.
+    lag_limit_ms = None if expected is None else delayed_after_ms + float(expected) * 1000
+    data_times = [
+        t
+        for t in (_dt(raw.get("last_trade_at")), _dt(raw.get("quote_at")), _dt(raw.get("last_bar_at")))
+        if t is not None
+    ]
+    data_age = (now - max(data_times)).total_seconds() if data_times else None
     if conn == Connection.ERROR.value:
         health = Health.ERROR
     elif conn == Connection.FINISHED.value:
@@ -243,13 +285,13 @@ def describe(
         health = Health.MARKET_CLOSED
     elif freshness is None or freshness > stale_after_s:
         health = Health.STALE
-    elif p50 is not None and p50 > delayed_after_ms:
+    elif p50 is not None and lag_limit_ms is not None and p50 > lag_limit_ms:
         health = Health.LAGGING
     else:
         health = Health.OK
     if (
         registry_age_s is not None
-        and registry_age_s > max(5.0, stale_after_s)
+        and registry_age_s > max(5.0, worker_silence_s)
         and health not in (Health.ERROR, Health.REPLAY_FINISHED)
     ):
         health = Health.NOT_RUNNING
@@ -277,10 +319,17 @@ def describe(
                 "connected_since",
                 "reconnects",
                 "last_unrecovered_gap_at",
+                "expected_delay_s",
+                "last_bar_close",
+                "last_bar_at",
+                "last_bar_timeframe",
             )
         },
         "health": health.value,
         "freshness_s": round(freshness, 3) if freshness is not None else None,
+        # Age of the newest market data shown (exchange time): for delayed/historical sources this
+        # is what the user must see next to the price.
+        "data_age_s": round(data_age, 1) if data_age is not None else None,
     }
     usable, reasons = assess(view, now)
     view["usable_for_signals"], view["reasons"] = usable, reasons
@@ -302,16 +351,18 @@ def assess(view: dict, now: datetime, gap_quarantine_s: float = 60.0) -> tuple[b
 
 
 class MemoryFeedRegistry:
-    def __init__(self):
-        self._data: dict[str, tuple[datetime, dict]] = {}
+    """Per (provider, root) raw feed state, as published by the pipelines."""
 
-    async def publish(self, raw: dict[str, dict], now: datetime | None = None) -> None:
+    def __init__(self):
+        self._data: dict[tuple[str, str], tuple[datetime, dict]] = {}
+
+    async def publish(self, raw: dict[str, dict], now: datetime | None = None, provider: str = "") -> None:
         now = now or datetime.now(UTC)
         for root, d in raw.items():
-            self._data[root] = (now, d)
+            self._data[(provider or d.get("provider", ""), root)] = (now, d)
 
-    async def get(self, root: str) -> tuple[dict | None, float | None]:
-        item = self._data.get(root)
+    async def get(self, root: str, provider: str = "") -> tuple[dict | None, float | None]:
+        item = self._data.get((provider, root))
         if item is None:
             return None, None
         return item[1], (datetime.now(UTC) - item[0]).total_seconds()
@@ -326,15 +377,19 @@ class RedisFeedRegistry:
         self.redis = redis
         self.ttl_s = ttl_s
 
-    async def publish(self, raw: dict[str, dict], now: datetime | None = None) -> None:
+    def _key(self, provider: str, root: str) -> str:
+        return f"{self.PREFIX}{provider}:{root}"
+
+    async def publish(self, raw: dict[str, dict], now: datetime | None = None, provider: str = "") -> None:
         now = now or datetime.now(UTC)
         async with self.redis.pipeline(transaction=False) as p:
             for root, d in raw.items():
-                p.set(self.PREFIX + root, json.dumps({"published_at": now.isoformat(), "state": d}), ex=self.ttl_s)
+                key = self._key(provider or d.get("provider", ""), root)
+                p.set(key, json.dumps({"published_at": now.isoformat(), "state": d}), ex=self.ttl_s)
             await p.execute()
 
-    async def get(self, root: str) -> tuple[dict | None, float | None]:
-        v = await self.redis.get(self.PREFIX + root)
+    async def get(self, root: str, provider: str = "") -> tuple[dict | None, float | None]:
+        v = await self.redis.get(self._key(provider, root))
         if v is None:
             return None, None
         d = json.loads(v)

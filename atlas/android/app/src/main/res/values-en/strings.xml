@@ -115,5 +115,9 @@
     <string name="md_yes">Yes</string>
     <string name="md_no">No</string>
     <string name="md_stale_channel">The live channel is disconnected: values may be out of date.</string>
+    <string name="md_fallback">Fallback source: showing %1$s data, the better source is unavailable.</string>
+    <string name="md_data_age">Data is %1$d min old.</string>
+    <string name="md_bar_close">Last bar (close)</string>
+    <string name="md_sources">Configured sources</string>
     <string name="md_unavailable">Market data status is not available.</string>
 </resources>

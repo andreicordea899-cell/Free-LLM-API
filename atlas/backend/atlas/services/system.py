@@ -51,19 +51,19 @@ async def trading_mode(session: AsyncSession) -> TradingMode:
 
 
 async def system_status(session: AsyncSession, settings: Settings, feed_registry=None) -> dict:
-    from atlas.services.market_status import aggregate_state, feed_views
+    from atlas.services.market_status import aggregate_state, configured_name, feed_views
 
     mode = await trading_mode(session)
     estop = (await get_setting(session, "emergency_stop"))["active"]
     views = await feed_views(feed_registry, settings)
-    feed = FeedState(aggregate_state(settings.market_data_provider, views))
+    feed = FeedState(aggregate_state(configured_name(settings), views))
     broker = BrokerState.NOT_CONFIGURED if settings.broker_adapter == "none" else BrokerState.DISCONNECTED
     execution_available = mode is TradingMode.CONFIRM_AND_EXECUTE and broker is BrokerState.CONNECTED and not estop
     return {
         "time": datetime.now(UTC).isoformat(),
         "market_data": {
             "state": feed.value,
-            "provider": settings.market_data_provider,
+            "provider": configured_name(settings),
             "instruments": {v["root"]: v["health"] for v in views},
         },
         "broker": {"state": broker.value, "adapter": settings.broker_adapter},

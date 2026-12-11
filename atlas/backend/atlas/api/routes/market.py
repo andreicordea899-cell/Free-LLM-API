@@ -22,11 +22,11 @@ from atlas.domain import calendar as cal
 from atlas.domain.instruments import INSTRUMENTS, computed_day_schedule, front_contract_at, trading_day_schedule
 from atlas.marketdata.candles import TIMEFRAME_SECONDS, resample
 from atlas.marketdata.models import Bar, DataKind
-from atlas.marketdata.providers.registry import KNOWN
+from atlas.marketdata.providers.registry import KNOWN, describe_known
 from atlas.marketdata.symbols import SymbolError, map_contract
 from atlas.services.audit import audit
 from atlas.services.market_calendar import calendar_differences, ensure_overrides, load_overrides
-from atlas.services.market_status import aggregate_state, feed_view, feed_views, provider_info
+from atlas.services.market_status import aggregate_state, configured_name, feed_view, feed_views, provider_info
 
 router = APIRouter(prefix="/market", tags=["market"], dependencies=[Depends(current_user)])
 
@@ -65,7 +65,7 @@ async def market_status(
     views = await feed_views(_registry(request), settings)
     return {
         "time": datetime.now(UTC).isoformat(),
-        "state": aggregate_state(settings.market_data_provider, views),
+        "state": aggregate_state(configured_name(settings), views),
         "provider": provider_info(settings),
         "instruments": views,
     }
@@ -73,8 +73,9 @@ async def market_status(
 
 @router.get("/providers")
 async def providers(settings: Settings = Depends(get_settings_dep)):
-    """Adapters this build contains and how far each was verified. See docs/MARKET-DATA.md."""
-    return [{"name": n, "configured": n == settings.market_data_provider, **info} for n, info in KNOWN.items()]
+    """Adapters this build contains and how far each was verified. See docs/PROVIDERS.md."""
+    configured = set(settings.providers) or {"none"}
+    return [{"name": n, "configured": n in configured, **describe_known(n, settings)} for n in KNOWN]
 
 
 @router.get("/{root}/status")

@@ -6,7 +6,11 @@ Platformă de analiză pentru futures CME (**NQ, ES, GC**), cu backend propriu (
 
 **Stare:**
 - ✅ **Faza 1 este completă**: infrastructură, bază de date, API, WebSocket, securitate și fundația aplicației Android.
-- 🟡 **Faza 2 (date de piață și validare) este implementată și testată**, cu o excepție: **nu există încă o conexiune verificată la un furnizor autorizat de date CME.** Adaptorul Databento este scris, dar neverificat. Funcționează simulatorul (etichetat SIMULAT) și importul de fișiere (etichetat ISTORIC); niciunul nu poate produce semnale. Detalii: [docs/PHASE-2-REPORT.md](docs/PHASE-2-REPORT.md) și [docs/MARKET-DATA.md](docs/MARKET-DATA.md).
+- 🟡 **Faza 2 (date de piață și validare) este implementată și testată**, cu o excepție: **nicio conexiune LIVE sau DELAYED nu e verificată.**
+  - Singura sursă reală verificată este Massive, planul gratuit Basic: bare de 1 minut vechi de ~8 ore, etichetate ISTORIC.
+  - Adaptoarele IBKR (întârziat gratuit, cu TWS-ul tău), Massive plătit, Tradovate și Databento sunt scrise, dar neverificate.
+  - Nimic din toate acestea nu poate produce semnale, pentru că semnalele cer date LIVE.
+  - Detalii: [docs/PROVIDERS.md](docs/PROVIDERS.md) (comparație, limite gratuite, licențe, dovezi), [docs/FREE-DATA-REPORT.md](docs/FREE-DATA-REPORT.md), [docs/PHASE-2-REPORT.md](docs/PHASE-2-REPORT.md) și [docs/MARKET-DATA.md](docs/MARKET-DATA.md).
 - ⏳ Fazele 3–12 urmează: cele 6 strategii, motorul de decizie, semnale, backtest și execuție.
 - Detalii: [docs/PHASE-1-REPORT.md](docs/PHASE-1-REPORT.md) și [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Audit de sistem nr. 1 (defecte găsite și reparate, rezultate de teste, limitări): [docs/AUDIT-1.md](docs/AUDIT-1.md). **ATLAS nu este gata de producție.**
@@ -72,7 +76,12 @@ Furnizorul se alege cu `ATLAS_MARKET_DATA_PROVIDER`:
 - `none`: implicit;
 - `simulated`: date generate, etichetate SIMULAT;
 - `file`: reluare CSV, etichetată ISTORIC;
+- `massive`: plan `basic` gratuit = ISTORIC (~8 h), **verificat**; `starter`/`developer` = ÎNTÂRZIAT, `advanced` = LIVE, plătite, neverificate;
+- `ibkr`: TWS / IB Gateway propriu, ÎNTÂRZIAT gratuit sau LIVE cu abonament, neverificat (`pip install '.[ibkr]'`);
+- `tradovate`: neverificat; cere licență CME pentru date prin API;
 - `databento`: neverificat.
+
+Mai multe surse simultan, cu fallback afișat ca atare (niciodată ca LIVE): `ATLAS_MARKET_DATA_PROVIDERS=ibkr,massive`. Proba reală a furnizorilor: `python -m atlas.marketdata.probe --providers massive,ibkr`.
 
 Worker-ul rulează separat de API:
 
@@ -81,7 +90,7 @@ ATLAS_MARKET_DATA_PROVIDER=simulated .venv/bin/python -m atlas.marketdata.worker
 .venv/bin/python -m atlas.marketdata.ingest --help     # import fișiere / istoric, serii continue, sesiuni, reconciliere
 ```
 
-Cu Docker pornește automat, ca serviciul `marketdata`. Detalii, furnizori și costuri: [docs/MARKET-DATA.md](docs/MARKET-DATA.md).
+Cu Docker pornește automat, ca serviciul `marketdata`. Detalii: [docs/MARKET-DATA.md](docs/MARKET-DATA.md). Furnizori și costuri: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 ### Primul administrator
 

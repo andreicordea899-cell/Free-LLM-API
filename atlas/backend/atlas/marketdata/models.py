@@ -8,7 +8,7 @@ alongside the UTC timestamps.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 
@@ -83,6 +83,9 @@ class QualityIssue(StrEnum):
     GAP_UNRECOVERED = "gap_unrecovered"
     PROVIDER_ERROR = "provider_error"
     PERSISTENCE_ERROR = "persistence_error"
+    SOURCE_SWITCHED = "source_switched"  # the active source of an instrument changed (e.g. live -> delayed)
+    DATA_KIND_CHANGED = "data_kind_changed"  # the provider reported a different licence (e.g. live -> delayed)
+    LATENCY_EXCEEDS_KIND = "latency_exceeds_kind"  # observed delay incompatible with the declared kind
     # metadata
     CONTRACT_METADATA_MISMATCH = "contract_metadata_mismatch"
     CALENDAR_MISMATCH = "calendar_mismatch"
@@ -148,11 +151,24 @@ class MarketEvent:
     side: str | None = None
     level: int | None = None
     action: BookAction | None = None
+    # provider-supplied bar (kind BAR): ts_event is the bar open
+    open: Decimal | None = None
+    high: Decimal | None = None
+    low: Decimal | None = None
+    close: Decimal | None = None
+    volume: int | None = None
+    timeframe: str | None = None
     flags: frozenset[QualityIssue] = frozenset()  # accepted-with-warning issues
 
     @property
     def latency_ms(self) -> float:
-        return (self.ts_recv - self.ts_event).total_seconds() * 1000
+        """Receive delay. For a provider bar it is measured from the bar's END (its close time)."""
+        ref = self.ts_event
+        if self.kind == EventKind.BAR and self.timeframe:
+            from .candles import TIMEFRAME_SECONDS  # noqa: PLC0415 - avoid an import cycle
+
+            ref = ref + timedelta(seconds=TIMEFRAME_SECONDS.get(self.timeframe, 0))
+        return (self.ts_recv - ref).total_seconds() * 1000
 
 
 @dataclass(frozen=True)

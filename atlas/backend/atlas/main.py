@@ -53,21 +53,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             log.exception("contract_calendar_sync_failed")  # readiness endpoint will report the DB problem
         md_stop, md_task = asyncio.Event(), None
-        if settings.market_data_in_process and settings.market_data_provider != "none":
-            # Development convenience: run the market data pipeline inside the API process.
-            from atlas.marketdata.worker import build_pipeline, prepare
+        if settings.market_data_in_process and settings.providers:
+            # Development convenience: run the market data pipelines inside the API process.
+            from atlas.marketdata.multi import run_sources
+            from atlas.marketdata.worker import build_sources, prepare
 
-            pipeline = build_pipeline(settings, app.state.db, app.state.feed_registry, app.state.hub)
+            pipelines, arbiter = build_sources(settings, app.state.db, app.state.feed_registry, app.state.hub)
             try:
                 await prepare(app.state.db)
             except Exception:
-                log.exception("market_data_prepare_failed")  # the pipeline still runs; readiness shows the DB
-            md_task = asyncio.create_task(pipeline.run(md_stop))
+                log.exception("market_data_prepare_failed")  # the pipelines still run; readiness shows the DB
+            md_task = asyncio.create_task(run_sources(pipelines, arbiter, md_stop))
         log.info(
             "startup",
             extra={
                 "env": settings.env,
-                "market_data": settings.market_data_provider,
+                "market_data": ",".join(settings.providers) or "none",
                 "broker": settings.broker_adapter,
             },
         )

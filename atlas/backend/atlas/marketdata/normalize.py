@@ -70,7 +70,7 @@ class Normalizer:
             )
         flags: set[QualityIssue] = set()
         if not session.is_open:
-            if ev.kind == EventKind.TRADE:
+            if ev.kind in (EventKind.TRADE, EventKind.BAR):
                 return self._reject(
                     ev,
                     QualityIssue.OUTSIDE_SESSION,
@@ -101,6 +101,12 @@ class Normalizer:
                 side=ev.side,
                 level=ev.level,
                 action=ev.action,
+                open=ev.open,
+                high=ev.high,
+                low=ev.low,
+                close=ev.close,
+                volume=ev.volume,
+                timeframe=ev.timeframe,
                 flags=frozenset(flags),
             ),
             [],

@@ -235,3 +235,66 @@ def test_aggregate_state_precedence():
     assert aggregate_state("databento", [v("live", "ok"), v("live", "stale")]) == "stale"
     assert aggregate_state("databento", [v("live", "ok"), v("live", "error")]) == "disconnected"
     assert aggregate_state("databento", [v("live", "ok"), v(None, "not_running")]) == "disconnected"
+
+
+@requires_db
+def test_two_sources_api_shows_fallback_honestly(clean):
+    """ibkr configured but not running, massive (free plan) publishing historical bars: the API shows
+    massive's HISTORICAL data, says it is a fallback, and never makes it usable for signals."""
+    from datetime import UTC, datetime, timedelta
+
+    from fastapi.testclient import TestClient
+
+    from atlas.main import create_app
+    from atlas.marketdata.feed import FeedState
+    from atlas.marketdata.models import DataKind
+
+    settings = make_settings(market_data_providers="ibkr,massive")
+    with TestClient(create_app(settings)) as c:
+        c.post("/api/v1/auth/bootstrap", json={"email": "a@example.com", "password": "correct horse battery staple"})
+        tok = c.post(
+            "/api/v1/auth/login", json={"email": "a@example.com", "password": "correct horse battery staple"}
+        ).json()
+        h = {"Authorization": f"Bearer {tok['access_token']}"}
+        now = datetime.now(UTC)
+        raws = {}
+        for root in ("NQ", "ES", "GC"):
+            st = FeedState(root, "massive", DataKind.HISTORICAL, expected_delay_s=None)
+            d = st.to_dict()
+            d.update(
+                connection="connected",
+                last_event_at=now.isoformat(),
+                last_bar_close="6001.25",
+                last_bar_at=(now - timedelta(hours=8)).isoformat(),
+            )
+            raws[root] = d
+        c.portal.call(c.app.state.feed_registry.publish, raws, now, "massive")
+        st = c.get(API + "/status", headers=h).json()
+        assert st["provider"]["names"] == ["ibkr", "massive"] and st["provider"]["verified"] is False
+        es = next(v for v in st["instruments"] if v["root"] == "ES")
+        assert es["data_kind"] == "historical" and es["active_source"] == "massive" and es["fallback"] is True
+        assert es["usable_for_signals"] is False and es["last_bar_close"] == "6001.25"
+        assert es["data_age_s"] >= 8 * 3600 - 5
+        assert {s["provider"]: s["health"] for s in es["sources"]} == {"ibkr": "not_running", "massive": "ok"}
+        assert st["state"] == "historical"
+        provs = {p["name"]: p for p in c.get(API + "/providers", headers=h).json()}
+        assert provs["ibkr"]["configured"] and provs["massive"]["configured"] and not provs["none"]["configured"]
+        # Massive is verified only for the free Basic plan (real connection in docs/proof); IBKR is not.
+        srcs = {s["name"]: s for s in st["provider"]["sources"]}
+        assert srcs["massive"]["verified"] is True and srcs["massive"]["plan"] == "basic"
+        assert srcs["ibkr"]["verified"] is False
+        assert provs["massive"]["verified"] is True and provs["massive"]["proof"].startswith("docs/proof/")
+        sysst = c.get("/api/v1/system/status", headers=h).json()
+        assert sysst["market_data"]["state"] == "historical" and sysst["market_data"]["provider"] == "ibkr+massive"
+
+
+def test_simulated_is_isolated_by_configuration():
+    import pytest as _pytest
+
+    for bad in ("simulated,massive", "ibkr,simulated"):
+        with _pytest.raises(ValueError, match="simulated"):
+            make_settings(market_data_providers=bad)
+    with _pytest.raises(ValueError, match="production"):
+        make_settings(
+            env="production", database_url="postgresql+asyncpg://u:p@db/atlas", market_data_provider="simulated"
+        )

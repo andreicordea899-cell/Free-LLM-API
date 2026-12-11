@@ -23,7 +23,7 @@ from atlas.domain.instruments import contract_chain, session_at
 
 from .candles import CandleBuilder
 from .feed import Connection, FeedMonitor, describe
-from .models import EventKind, MarketEvent, ProviderEvent, QualityEvent, QualityIssue, Severity
+from .models import Bar, DataKind, EventKind, MarketEvent, ProviderEvent, QualityEvent, QualityIssue, Severity
 from .normalize import Normalizer
 from .provider import Capability, MarketDataProvider, ProviderConfigError, ProviderError, Subscription
 from .providers.registry import sequence_scope
@@ -95,11 +95,19 @@ class MarketDataPipeline:
         self.gap_recovery_delay_s = gap_recovery_delay_s
         self.quality_throttle_s = quality_throttle_s
         self.depth = depth
+        self._kind_override = data_kind is not None
         self.data_kind = data_kind or provider.data_kind
+        self.expected_delay_s = None if self.data_kind == DataKind.HISTORICAL else provider.expected_delay_s
         self.normalizer = Normalizer(provider.name, self.data_kind, set(roots))
-        self.validator = StreamValidator(provider.name, scope or sequence_scope(provider))
+        self.validator = StreamValidator(
+            provider.name,
+            scope or sequence_scope(provider),
+            expected_delay_ms=None if self.expected_delay_s is None else self.expected_delay_s * 1000,
+        )
         self.candles = CandleBuilder(provider.name, self.data_kind, bar_timeframe)
-        self.monitor = FeedMonitor(provider.name, self.data_kind, roots)
+        self.monitor = FeedMonitor(provider.name, self.data_kind, roots, self.expected_delay_s)
+        for st in self.monitor.states.values():
+            st.stale_after_s = stale_after_s
         self.stats: Counter = Counter()
         self.subscription_symbols: tuple[str, ...] = ()
         self._reconnect_reason: str | None = None
@@ -142,6 +150,37 @@ class MarketDataPipeline:
 
     def _feed_event(self, issue: QualityIssue, severity: Severity, message: str, **details) -> None:
         self._emit(QualityEvent(self.clock(), self.provider.name, issue, severity, None, None, message, details))
+
+    # -- licence / data kind ---------------------------------------------------------------------------
+    def refresh_kind(self) -> None:
+        """Called after every connect: the provider may have learnt what it is actually entitled to
+        (IBKR reports live/delayed per request). The label follows the provider's report; open bars of
+        the previous kind are closed as incomplete so no bar mixes two kinds of data."""
+        if self._kind_override:
+            return
+        kind = self.provider.data_kind
+        expected = None if kind == DataKind.HISTORICAL else self.provider.expected_delay_s
+        if kind == self.data_kind and expected == self.expected_delay_s:
+            return
+        old = self.data_kind
+        self.candles.mark_gap()
+        for b in self.candles.flush_all():
+            b.complete = False
+            self.writer.add_bar(b)
+        self.data_kind, self.expected_delay_s = kind, expected
+        self.normalizer.data_kind = kind
+        self.candles.data_kind = kind
+        self.validator.expected_delay_ms = None if expected is None else expected * 1000
+        self.monitor.set_kind(kind, expected)
+        if kind != old:
+            self._feed_event(
+                QualityIssue.DATA_KIND_CHANGED,
+                Severity.WARNING,
+                f"{self.provider.name} now reports {kind.value} data (was {old.value})",
+                old=old.value,
+                new=kind.value,
+                expected_delay_s=expected,
+            )
 
     # -- subscription ----------------------------------------------------------------------------------
     def subscription(self, now: datetime) -> Subscription:
@@ -188,7 +227,29 @@ class MarketDataPipeline:
         self.stats["accepted"] += 1
         if recovering:
             self.stats["recovered"] += 1
-        self.writer.add_event(accepted)
+        if accepted.kind == EventKind.BAR:
+            # A provider-supplied bar is stored as a bar of the provider's timeframe; it is never
+            # turned into trades and never feeds the candle builder.
+            self.writer.add_bar(
+                Bar(
+                    ts=accepted.ts_event,
+                    timeframe=accepted.timeframe,
+                    root=accepted.root,
+                    contract_symbol=accepted.contract_symbol,
+                    provider=self.provider.name,
+                    data_kind=accepted.data_kind,
+                    open=accepted.open,
+                    high=accepted.high,
+                    low=accepted.low,
+                    close=accepted.close,
+                    volume=accepted.volume or 0,
+                    trade_count=int(accepted.size or 0),
+                    trading_date=accepted.trading_date,
+                )
+            )
+            self.stats["provider_bars"] += 1
+        else:
+            self.writer.add_event(accepted)
         self.monitor.on_event(accepted)
         self._last_msg_at[accepted.root] = accepted.ts_recv
         self._stale.discard(accepted.root)
@@ -216,11 +277,14 @@ class MarketDataPipeline:
             {
                 "type": "market",
                 "root": ev.root,
+                "provider": self.provider.name,
                 "contract_symbol": ev.contract_symbol,
                 "data_kind": ev.data_kind.value,
                 "last": st.last_trade_price,
                 "bid": st.bid,
                 "ask": st.ask,
+                "bar_close": st.last_bar_close,
+                "bar_at": st.last_bar_at.isoformat() if st.last_bar_at else None,
                 "ts": ev.ts_event.isoformat(),
             }
         )
@@ -301,6 +365,8 @@ class MarketDataPipeline:
                 last_data = st.last_event_at or st.connected_since
                 silent = (now - since).total_seconds() if since else 0.0
                 data_silent = (now - last_data).total_seconds() if last_data else 0.0
+                if self.expected_delay_s is None:
+                    data_silent = 0.0  # historical poller: no wall-clock data expectation, only liveness
                 if silent > self.stale_after_s or data_silent > self.no_data_after_s:
                     if root not in self._stale:
                         self._stale.add(root)
@@ -335,7 +401,7 @@ class MarketDataPipeline:
         raw = self.monitor.raw()
         if self.registry is not None:
             try:
-                await self.registry.publish(raw, now)
+                await self.registry.publish(raw, now, self.provider.name)
             except Exception:
                 log.warning("feed_registry_publish_failed")
         if self.hub is None:
@@ -423,6 +489,8 @@ class MarketDataPipeline:
                 try:
                     await self.provider.connect()
                     sub = self.subscription(now)
+                    await self.provider.prepare(sub)
+                    self.refresh_kind()
                     self.subscription_symbols = sub.symbols
                     self.monitor.set_connection(Connection.CONNECTED, self.clock())
                     self._feed_event(

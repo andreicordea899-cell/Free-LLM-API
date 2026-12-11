@@ -61,6 +61,11 @@ class MarketDataProvider(abc.ABC):
     capabilities: frozenset[Capability]
     heartbeat_timeout_s: float = 10.0  # silence longer than this while the market is open => stale
     finite: bool = False  # True for replays (file import): the stream ending is normal, not a disconnect
+    # Delay implied by the source's licence/plan: 0 for live, e.g. 600 for 10-minute delayed data,
+    # None for historical data (no wall-clock expectation). connect() may refine data_kind and this
+    # value from what the provider itself reports (e.g. IBKR's market data type): the pipeline
+    # re-reads both after every connect and never upgrades a label on its own.
+    expected_delay_s: float | None = 0.0
 
     @abc.abstractmethod
     async def connect(self) -> None:
@@ -69,6 +74,10 @@ class MarketDataProvider(abc.ABC):
     @abc.abstractmethod
     def stream(self, sub: Subscription) -> AsyncIterator[ProviderEvent]:
         """Yield events until the connection ends. Raise ProviderError on disconnect."""
+
+    async def prepare(self, sub: Subscription) -> None:  # noqa: B027 - optional override
+        """Called after connect() with the subscription, before anything is labelled: a provider that
+        learns its entitlement from the subscription itself (IBKR) sets data_kind here."""
 
     async def close(self) -> None:  # noqa: B027 - optional override
         """Release resources."""
@@ -88,4 +97,5 @@ class MarketDataProvider(abc.ABC):
             "data_kind": self.data_kind.value,
             "capabilities": sorted(c.value for c in self.capabilities),
             "heartbeat_timeout_s": self.heartbeat_timeout_s,
+            "expected_delay_s": self.expected_delay_s,
         }

@@ -124,5 +124,9 @@
     <string name="md_yes">Da</string>
     <string name="md_no">Nu</string>
     <string name="md_stale_channel">Canalul live este deconectat: valorile pot fi depășite.</string>
+    <string name="md_fallback">Sursă de rezervă: se afișează date %1$s, sursa mai bună este indisponibilă.</string>
+    <string name="md_data_age">Datele au o vechime de %1$d min.</string>
+    <string name="md_bar_close">Ultima bară (închidere)</string>
+    <string name="md_sources">Surse configurate</string>
     <string name="md_unavailable">Starea datelor de piață nu este disponibilă.</string>
 </resources>

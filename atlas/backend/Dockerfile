@@ -4,7 +4,7 @@ WORKDIR /app
 RUN useradd --create-home --uid 10001 atlas
 COPY pyproject.toml ./
 COPY atlas ./atlas
-# Optional provider SDKs, e.g. --build-arg ATLAS_EXTRAS="[databento]"
+# Optional provider SDKs, e.g. --build-arg ATLAS_EXTRAS="[databento,ibkr]"
 ARG ATLAS_EXTRAS=""
 RUN pip install ".${ATLAS_EXTRAS}"
 COPY alembic.ini ./

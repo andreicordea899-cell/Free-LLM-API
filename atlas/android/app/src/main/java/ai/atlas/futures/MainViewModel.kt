@@ -244,7 +244,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val root = p.str("root") ?: return
                 val contract = p.str("contract_symbol") ?: return
                 _state.update { s ->
-                    s.copy(market = s.market?.withPrice(root, contract, p.str("data_kind"), p.str("last"), p.str("bid"), p.str("ask"), p.str("ts")))
+                    s.copy(
+                        market = s.market?.withPrice(
+                            root, contract, p.str("data_kind"), p.str("last"), p.str("bid"), p.str("ask"), p.str("ts"),
+                            provider = p.str("provider"), barClose = p.str("bar_close"), barAt = p.str("bar_at"),
+                        ),
+                    )
                 }
             }
         }

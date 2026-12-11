@@ -15,6 +15,8 @@ import ai.atlas.futures.data.healthLabel
 import ai.atlas.futures.data.overallSeverity
 import ai.atlas.futures.data.severity
 import ai.atlas.futures.data.showsDataKind
+import ai.atlas.futures.data.shownKind
+import ai.atlas.futures.data.dataAgeMinutes
 import ai.atlas.futures.data.withFeed
 import ai.atlas.futures.data.withPrice
 import kotlinx.serialization.json.jsonObject
@@ -127,4 +129,34 @@ class MarketModelTest {
         assertEquals(Severity.WARNING, feedLabel("stale").severity())
         assertEquals("replay_finished", s.marketData.instruments["ES"])
     }
+
+    /** Backend response captured from a real run (ibkr configured but no gateway, Massive free plan
+     *  connected): the app must show Massive's HISTORICAL data as a fallback, never as live. */
+    @Test fun realTwoSourceFallbackIsShownAsHistorical() {
+        val m = AtlasJson.decodeFromString(MarketStatusDto.serializer(), REAL_FALLBACK)
+        val es = m.instruments.single()
+        assertEquals("massive", es.activeSource)
+        assertTrue(es.fallback)
+        assertEquals(DataKindLabel.HISTORICAL, dataKindLabel(es.shownKind()))
+        assertEquals(Severity.WARNING, es.overallSeverity())
+        assertFalse(es.usableForSignals)
+        assertEquals(listOf("ibkr", "massive"), es.sources.map { it.provider })
+        assertTrue(es.sources.single { it.provider == "massive" }.active)
+        assertEquals("7103.25", es.lastBarClose)
+        assertTrue((es.dataAgeMinutes() ?: 0) >= 480)
+        // a price from the inactive source (or of another kind) never replaces the shown one
+        val other = m.withPrice("ES", "ESH7", "historical", null, "1.0", "1.25", "t", provider = "ibkr")
+        assertNull(other.instruments[0].bid)
+        val same = m.withPrice("ES", "ESH7", "historical", null, null, null, "t", provider = "massive", barClose = "7104.00")
+        assertEquals("7104.00", same.instruments[0].lastBarClose)
+    }
+
+    @Test fun liveSourceRunningLateIsShownAsDelayed() {
+        val late = AtlasJson.decodeFromString(MarketStatusDto.serializer(), REAL_FALLBACK).instruments.single()
+            .copy(dataKind = "live", effectiveKind = "delayed", health = "lagging", fallback = false)
+        assertEquals(DataKindLabel.DELAYED, dataKindLabel(late.shownKind()))
+        assertEquals(Severity.WARNING, late.overallSeverity())
+    }
 }
+
+private const val REAL_FALLBACK = """{"time":"2026-12-11T06:10:12.819131+00:00","state":"historical","provider":{"name":"ibkr+massive","names":["ibkr","massive"],"status":"implemented_unverified","data_kind":"reported by IBKR per request: live if subscribed, otherwise delayed (CME: 10 min)","verified":false,"cost":"delayed free; live CME needs a funded account + subscription (non-pro ~${'$'}1.55-${'$'}15/month)","note":"needs TWS / IB Gateway running and logged in on the user's machine","sources":[{"name":"ibkr","status":"implemented_unverified","data_kind":"reported by IBKR per request: live if subscribed, otherwise delayed (CME: 10 min)","verified":false,"cost":"delayed free; live CME needs a funded account + subscription (non-pro ~${'$'}1.55-${'$'}15/month)","note":"needs TWS / IB Gateway running and logged in on the user's machine"},{"name":"massive","status":"implemented_unverified","data_kind":"per plan: basic=historical (8 h old), starter/developer=delayed (10 min), advanced=live","verified":false,"cost":"Futures Basic ${'$'}0 (historical only); delayed from ${'$'}29/month; real time ${'$'}199/month","note":"REST poller and WebSocket client written against massive.com docs"}]},"instruments":[{"root":"ES","front_contract":"ESH7","front_contract_executable":true,"session":{"session":"eth","is_open":true,"trading_date":"2026-12-11","reason":"electronic trading hours","source":"computed"},"provider":"massive","data_kind":"historical","connection":"connected","contract_symbol":"ESH7","last_event_at":"2026-12-11T06:08:59.170160+00:00","last_trade_price":null,"last_trade_at":null,"bid":null,"ask":null,"quote_at":null,"latency_p50_ms":32909170.2,"latency_p95_ms":36119170.2,"latency_samples":120,"counts":{"accepted":120,"rejected":0,"duplicates":0,"gaps":0,"missing_events":0,"out_of_order":0,"delayed":0},"last_issue":null,"error":null,"connected_since":"2026-12-11T06:08:58.538613+00:00","reconnects":0,"last_unrecovered_gap_at":null,"expected_delay_s":null,"last_bar_close":"7103.25","last_bar_at":"2026-12-10T22:00:00+00:00","last_bar_timeframe":"1m","health":"ok","freshness_s":12.769,"data_age_s":29412.8,"usable_for_signals":false,"reasons":["data is historical, not live","showing historical data from massive: more live source(s) unavailable: ibkr (delayed: disconnected)"],"active_source":"massive","effective_kind":"historical","fallback":true,"sources":[{"provider":"ibkr","data_kind":"delayed","health":"disconnected","connection":"disconnected","freshness_s":null,"data_age_s":null,"latency_p50_ms":null,"expected_delay_s":600.0,"contract_symbol":null,"error":"IBKR: no TWS/IB Gateway answering at 127.0.0.1:4002 (ConnectionRefusedError). Start TWS or IB Gateway, log in, and enable API connections.","active":false},{"provider":"massive","data_kind":"historical","health":"ok","connection":"connected","freshness_s":12.769,"data_age_s":29412.8,"latency_p50_ms":32909170.2,"expected_delay_s":null,"contract_symbol":"ESH7","error":null,"active":true}]}]}"""

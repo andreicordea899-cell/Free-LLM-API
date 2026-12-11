@@ -121,10 +121,37 @@ data class InstrumentFeedDto(
     val reconnects: Int? = null,
     @SerialName("usable_for_signals") val usableForSignals: Boolean = false,
     val reasons: List<String> = emptyList(),
+    // Several sources (live > delayed > historical): which one is shown and why.
+    @SerialName("active_source") val activeSource: String? = null,
+    @SerialName("effective_kind") val effectiveKind: String? = null,
+    val fallback: Boolean = false,
+    val sources: List<FeedSourceDto> = emptyList(),
+    @SerialName("data_age_s") val dataAgeS: Double? = null,
+    @SerialName("expected_delay_s") val expectedDelayS: Double? = null,
+    @SerialName("last_bar_close") val lastBarClose: String? = null,
+    @SerialName("last_bar_at") val lastBarAt: String? = null,
 )
 
 @Serializable
-data class ProviderInfoDto(val name: String, val status: String, val verified: Boolean = false, val note: String? = null)
+data class FeedSourceDto(
+    val provider: String? = null,
+    @SerialName("data_kind") val dataKind: String? = null,
+    val health: String = "unknown",
+    @SerialName("freshness_s") val freshnessS: Double? = null,
+    @SerialName("data_age_s") val dataAgeS: Double? = null,
+    @SerialName("latency_p50_ms") val latencyP50Ms: Double? = null,
+    val error: String? = null,
+    val active: Boolean = false,
+)
+
+@Serializable
+data class ProviderInfoDto(
+    val name: String,
+    val status: String,
+    val verified: Boolean = false,
+    val note: String? = null,
+    val names: List<String> = emptyList(),
+)
 
 @Serializable
 data class MarketStatusDto(

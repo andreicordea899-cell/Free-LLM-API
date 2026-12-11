@@ -68,10 +68,19 @@ class _State:
 class StreamValidator:
     """Stateful validator for one provider stream. Thread-unsafe by design (one per pipeline)."""
 
-    def __init__(self, provider: str, scope: SequenceScope, configs: dict[str, ValidationConfig] | None = None):
+    def __init__(
+        self,
+        provider: str,
+        scope: SequenceScope,
+        configs: dict[str, ValidationConfig] | None = None,
+        expected_delay_ms: float | None = 0.0,
+    ):
         self.provider = provider
         self.scope = scope
         self.configs = configs or DEFAULT_CONFIG
+        # Delay that the source's licence implies (e.g. 600 000 ms for 10-minute delayed data). Only
+        # delay BEYOND it is flagged as DELAYED_EVENT. None: no wall-clock expectation (historical).
+        self.expected_delay_ms = expected_delay_ms
         self._states: dict[tuple[str, str], _State] = {}
         self._feed_seen: OrderedDict = OrderedDict()
 
@@ -118,6 +127,12 @@ class StreamValidator:
             ev.side,
             ev.level,
             ev.action,
+            ev.open,
+            ev.high,
+            ev.low,
+            ev.close,
+            ev.volume,
+            ev.timeframe,
         )
 
     # -- main entry ----------------------------------------------------------------------------
@@ -186,7 +201,7 @@ class StreamValidator:
         skew_ms = (ev.ts_event - ev.ts_recv).total_seconds() * 1000
         if skew_ms > cfg.future_skew_ms:
             return reject(QualityIssue.FUTURE_TIMESTAMP, f"event time {skew_ms:.0f} ms after receive time")
-        if ev.latency_ms > cfg.delay_threshold_ms:
+        if self.expected_delay_ms is not None and ev.latency_ms > cfg.delay_threshold_ms + self.expected_delay_ms:
             flag(QualityIssue.DELAYED_EVENT, f"event arrived {ev.latency_ms:.0f} ms late", latency_ms=ev.latency_ms)
         if not fills_gap and st.last_ts is not None and ev.ts_event < st.last_ts:
             back_ms = (st.last_ts - ev.ts_event).total_seconds() * 1000
@@ -206,6 +221,10 @@ class StreamValidator:
             res = self._check_quote(ev, cfg, spec, reject, flag)
             if res is not None:
                 return res
+        elif ev.kind == EventKind.BAR:
+            res = self._check_bar(ev, cfg, spec, reject, flag)
+            if res is not None:
+                return res
         elif ev.kind == EventKind.BOOK:
             if ev.price is not None and (ev.price <= 0 or not spec.is_valid_price(ev.price)):
                 return reject(QualityIssue.OFF_TICK, f"book price {ev.price} not on the {spec.tick_size} grid")
@@ -216,6 +235,23 @@ class StreamValidator:
         if not fills_gap and (st.last_ts is None or ev.ts_event > st.last_ts):
             st.last_ts = ev.ts_event
         return ValidationResult(replace(ev, flags=frozenset(flags)), issues)
+
+    def _check_bar(self, ev, cfg, spec, reject, flag):
+        from .candles import TIMEFRAME_SECONDS  # noqa: PLC0415
+
+        o, h, lo, c = ev.open, ev.high, ev.low, ev.close
+        if ev.timeframe not in TIMEFRAME_SECONDS:
+            return reject(QualityIssue.INVALID_PRICE, f"bar with unsupported timeframe {ev.timeframe!r}")
+        if None in (o, h, lo, c) or min(o, h, lo, c) <= 0:
+            return reject(QualityIssue.INVALID_PRICE, f"bar with missing/invalid prices o={o} h={h} l={lo} c={c}")
+        for name, v in (("open", o), ("high", h), ("low", lo), ("close", c)):
+            if not spec.is_valid_price(v):
+                return reject(QualityIssue.OFF_TICK, f"bar {name} {v} not on the {spec.tick_size} tick grid")
+        if h < max(o, c, lo) or lo > min(o, c, h):
+            return reject(QualityIssue.INVALID_PRICE, f"inconsistent bar o={o} h={h} l={lo} c={c}")
+        if ev.volume is None or ev.volume < 0:
+            return reject(QualityIssue.INVALID_SIZE, f"invalid bar volume {ev.volume}")
+        return None
 
     def _check_trade(self, ev, st: _State, cfg, spec, reject, flag):
         if ev.price is None or ev.price <= 0:

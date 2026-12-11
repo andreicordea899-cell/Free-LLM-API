@@ -54,8 +54,10 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Market data worker: runs the configured provider and publishes feed status through Redis.
-  # With ATLAS_MARKET_DATA_PROVIDER=none it exits immediately (nothing to run).
+  # Market data worker: runs the configured source(s) (ATLAS_MARKET_DATA_PROVIDER or
+  # ATLAS_MARKET_DATA_PROVIDERS=ibkr,massive) and publishes feed status through Redis.
+  # With no provider configured it exits immediately (nothing to run). For ibkr, TWS / IB Gateway
+  # must be reachable at ATLAS_IBKR_HOST:ATLAS_IBKR_PORT (e.g. host.docker.internal).
   marketdata:
     build:
       context: ./backend

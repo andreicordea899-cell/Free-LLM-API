@@ -89,7 +89,7 @@ fun HealthLabel.severity(): Severity = when (this) {
 /** A feed is shown as healthy only if the data is LIVE *and* the feed is OK: simulated data from a
  *  perfectly running simulator is still a warning. */
 fun InstrumentFeedDto.overallSeverity(): Severity {
-    val kind = dataKindLabel(dataKind).severity()
+    val kind = dataKindLabel(shownKind()).severity()
     val health = healthLabel(health).severity()
     return when {
         health == Severity.ERROR -> Severity.ERROR
@@ -103,6 +103,14 @@ fun InstrumentFeedDto.overallSeverity(): Severity {
  *  worker not running) shows its health instead, so "LIVE" is never displayed on a feed that is down. */
 fun InstrumentFeedDto.showsDataKind(): Boolean = healthLabel(health).severity() != Severity.ERROR
 
+/** The kind of data shown: a "live" source running later than live is shown as DELAYED (the backend
+ *  only ever downgrades a label). */
+fun InstrumentFeedDto.shownKind(): String? = effectiveKind ?: dataKind
+
+/** Age of the shown data in whole minutes when it matters (delayed / historical), else null. */
+fun InstrumentFeedDto.dataAgeMinutes(): Long? =
+    dataAgeS?.takeIf { dataKindLabel(shownKind()) != DataKindLabel.LIVE && it >= 60 }?.let { (it / 60).toLong() }
+
 /** The contract whose prices are shown (the tracked one), falling back to the executable front. */
 fun InstrumentFeedDto.displayContract(): String = contractSymbol ?: frontContract
 
@@ -112,17 +120,23 @@ fun MarketStatusDto.withFeed(feed: InstrumentFeedDto): MarketStatusDto {
     return copy(instruments = if (instruments.any { it.root == feed.root }) replaced else instruments + feed)
 }
 
-/** Applies a WebSocket "market" price event. Ignored unless it is for the contract being displayed,
- *  so prices of two different contracts are never shown together. */
+/** Applies a WebSocket "market" price event. Ignored unless it is for the contract being displayed and
+ *  comes from the instrument's ACTIVE source with the same data kind, so prices of two contracts or
+ *  two sources (e.g. live and historical) are never mixed. */
 fun MarketStatusDto.withPrice(
     root: String, contract: String, dataKind: String?, last: String?, bid: String?, ask: String?, ts: String?,
+    provider: String? = null, barClose: String? = null, barAt: String? = null,
 ): MarketStatusDto = copy(
     instruments = instruments.map { f ->
-        if (f.root != root || f.displayContract() != contract || (dataKind != null && f.dataKind != null && dataKind != f.dataKind)) f
+        val otherSource = provider != null && f.activeSource != null && provider != f.activeSource
+        val otherKind = dataKind != null && f.dataKind != null && dataKind != f.dataKind
+        if (f.root != root || f.displayContract() != contract || otherKind || otherSource) f
         else f.copy(
             lastTradePrice = last ?: f.lastTradePrice,
             bid = bid ?: f.bid,
             ask = ask ?: f.ask,
+            lastBarClose = barClose ?: f.lastBarClose,
+            lastBarAt = barAt ?: f.lastBarAt,
             lastEventAt = ts ?: f.lastEventAt,
         )
     },

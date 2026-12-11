@@ -115,7 +115,7 @@ def test_simulated_live_loop_persists_and_reports(clean):
         registry = MemoryFeedRegistry()
         p, provider, _ = sim_pipeline(db, clock, registry=registry, hub=hub)
         await run_for(p, 2.0)
-        raw, age = await registry.get("ES")
+        raw, age = await registry.get("ES", "simulator")
         await db.dispose()
         return p, raw, age, clock()
 
@@ -351,3 +351,35 @@ def test_ingest_cli_help_needs_no_configuration():
         cwd=Path(__file__).parents[2],
     )
     assert r.returncode == 0 and "--symbols" in r.stdout, r.stderr
+
+
+@requires_db
+def test_provider_bars_are_persisted_as_historical_bars(clean):
+    """Massive free plan (8-hour-old 1-minute bars) through the real pipeline and database."""
+    import httpx
+
+    from atlas.marketdata.providers.massive import MassiveProvider
+
+    from .test_adapters import _aggs
+
+    start = int((T0 - timedelta(hours=8)).timestamp()) * 1_000_000_000
+
+    def handler(req):
+        return httpx.Response(200, json={"status": "OK", "results": _aggs(start, 4, req.url.path.rsplit("/", 1)[1])})
+
+    async def go():
+        db = Database(TEST_DB)
+        provider = MassiveProvider(api_key="k", plan="basic", poll_s=15, transport=httpx.MockTransport(handler))
+        writer = MarketDataWriter(db.sessionmaker, provider.name)
+        p = MarketDataPipeline(provider, ROOTS, writer, clock=anchored_clock(T0), housekeeping_s=0.1)
+        await run_for(p, 1.0)
+        await db.dispose()
+        return p
+
+    p = asyncio.run(go())
+    rows = run_sql("SELECT root, contract_symbol, timeframe, provider, quality, open, close, volume FROM market_bars")
+    assert len(rows) == 12  # 4 bars x NQ, ES, GC front contracts
+    assert {r["quality"] for r in rows} == {"historical"} and {r["provider"] for r in rows} == {"massive"}
+    assert {r["contract_symbol"] for r in rows} == {"ESZ6", "NQZ6", "GCG7"} and {r["timeframe"] for r in rows} == {"1m"}
+    assert count("market_ticks") == 0 and count("market_quotes") == 0  # bars are never turned into trades
+    assert p.stats["provider_bars"] == 12

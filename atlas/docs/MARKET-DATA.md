@@ -2,11 +2,13 @@
 
 Cum intră datele de piață în ATLAS, cum sunt validate și cum sunt raportate aplicației.
 
-> **Stare actuală:** nu există nicio conexiune la un furnizor autorizat de date CME. Adaptorul Databento este scris, dar **neverificat** (nu există abonament). Singurele surse folosite efectiv:
-> - simulatorul, etichetat SIMULAT peste tot;
-> - fișierele CSV, etichetate ISTORIC.
+> **Stare actuală (11.12.2026):** nicio conexiune LIVE sau DELAYED nu este verificată. Singura sursă reală conectată și verificată este **Massive, planul gratuit Basic**, cu bare de 1 minut vechi de ~8 ore, etichetate ISTORIC (dovadă în `docs/proof/`).
 >
-> Niciuna nu poate produce semnale: poarta de date cere date LIVE.
+> **Adaptoare scrise, dar neverificate:** IBKR (întârziat gratuit / live cu abonament), Massive Starter/Advanced, Tradovate, Databento.
+>
+> **Celelalte surse** sunt simulatorul (etichetat SIMULAT) și fișierele CSV (etichetate ISTORIC). Niciuna nu poate produce semnale, pentru că poarta de date cere date LIVE.
+>
+> Comparația furnizorilor, limitele gratuite exacte și licențele sunt în **`PROVIDERS.md`**.
 
 ## 1. Fluxul datelor
 
@@ -28,7 +30,8 @@ MarketDataWriter  → market_events_raw, market_ticks, market_quotes, market_boo
    ▼
 FeedMonitor       → stare per instrument (conexiune, prospețime, latență p50/p95, contoare, ultima problemă)
    │
-   ├─ Redis (atlas:feed:{ROOT}, TTL 120 s) → citit de orice proces API
+   ├─ Redis (atlas:feed:{provider}:{ROOT}, TTL 120 s) → citit de orice proces API
+   ├─ SourceArbiter: cu mai multe surse alege sursa afișată per instrument (secțiunea 10)
    └─ Hub WebSocket: evenimente "feed" (stare) și "market" (preț), canale abonabile din aplicație
 ```
 
@@ -46,7 +49,9 @@ Codul se află în `backend/atlas/marketdata/`:
 | `repository.py` | Scriere în bază, cu buffer și reîncercare |
 | `worker.py` | Procesul `python -m atlas.marketdata.worker` (serviciul `marketdata` din docker compose) |
 | `ingest.py` | CLI: import fișier, import istoric de la furnizor, serii continue, sesiuni, reconciliere contracte |
-| `providers/` | `simulator.py`, `file.py`, `databento.py`, `registry.py` |
+| `providers/` | `simulator.py`, `file.py`, `databento.py`, `massive.py`, `ibkr.py`, `tradovate.py`, `registry.py` |
+| `sources.py`, `multi.py` | Alegerea sursei (live > delayed > historical), arbitrul, hub-ul care lasă să treacă doar prețurile sursei active |
+| `probe.py` | `python -m atlas.marketdata.probe`: probă reală a furnizorilor, scrie dovada JSON |
 
 ## 2. Regula de bază: ce tip de date este
 
@@ -161,7 +166,7 @@ Prețurile de mai jos sunt cele găsite în sursele publice citate (decembrie 20
 | **Rithmic** | R\|Protocol API (WebSocket + protobuf), R\|API+ (C++/.NET), R\|Diamond (latență mică) | prin broker; Ironbeam listează **$25 / lună + $0.10 / contract** pentru API | bun pentru live și execuție (faza 10), prin broker. Fără adaptor încă. [rithmic.com/apis](https://rithmic.com/apis), [Ironbeam](https://www.ironbeam.com/rithmic-api-futures-trading/), [Optimus](https://optimusfutures.com/Rithmic-API.php) |
 | **CQG** | WEB API, FIX, CMS API | preț negăsit | posibil, prin broker. [Cannon Trading](https://www.CannonTrading.com/software/futures-trading-api) |
 | Date revândute de brokeri | depinde de platformă | StoneX **$2.00**, AMP **$4.00** pentru date CME non-pro ([StoneX](https://futures.stonex.com/market-data-pricing), [AMP](https://www.ampfutures.com/trading-info/platform-data-fees/)) | doar împreună cu API-ul platformei brokerului |
-| dxFeed, Interactive Brokers, Tradovate | — | necercetate în această fază | — |
+| Interactive Brokers, Tradovate/NinjaTrader, Massive | — | vezi `PROVIDERS.md` | adaptoare `ibkr`, `tradovate`, `massive` |
 
 **Recomandare:** Databento pentru date (istoric pentru backtest în faza 9, live pentru semnale), apoi un broker cu API pentru execuție în faza 10. Costul minim estimat pentru live: **$179 + ~$3.20 / lună**, plus TVA și eventuale taxe de distribuție. Decizia și contractele îi aparțin proprietarului proiectului.
 
@@ -201,8 +206,8 @@ Toate rutele cer autentificare (`Authorization: Bearer`).
 |---|---|
 | `GET /api/v1/market/status` | starea agregată (`live`/`delayed`/`stale`/`historical`/`simulated`/`disconnected`/`not_configured`), furnizorul și vederea fiecărui instrument |
 | `GET /api/v1/market/{root}/status` | un instrument: contract, sesiune, preț, bid/ask, latență, prospețime, contoare, `usable_for_signals` + motive |
-| `GET /api/v1/market/providers` | adaptoarele existente și cât au fost verificate |
-| `GET /api/v1/market/{root}/bars` | bare `timeframe` (1s…1d), `series` (contract / continuous_*), `contract`, `provider`, `start`/`end` (cu fus orar). Timeframe-urile mari sunt agregate din cel mai fin timeframe stocat. Furnizorii nu se amestecă (eroare 422 dacă există mai mulți și nu e ales unul). |
+| `GET /api/v1/market/providers` | adaptoarele existente și cât au fost verificate (`verified` doar cu dovadă reală în `docs/proof/`, per plan) |
+| `GET /api/v1/market/{root}/bars` | bare `timeframe` (1s…1d), `series` (contract / continuous_*), `contract`, `provider`, `start`/`end` (cu fus orar). Timeframe-urile mari sunt agregate din cel mai fin timeframe stocat. Furnizorii nu se amestecă (eroare 422 dacă există mai mulți și nu e ales unul). Fereastra implicită se termină acum: pentru bare istorice vechi (Massive Basic, ~8 h) trimite `start`. |
 | `GET /api/v1/market/{root}/ticks` | ultimele tranzacții / cotații validate, pentru contractul executabil curent (implicit) |
 | `GET /api/v1/market/quality` | jurnalul de calitate, cu filtre și contoare |
 | `GET /api/v1/market/{root}/sessions` | zilele de tranzacționare cu segmentele lor (UTC) și sursa |
@@ -211,7 +216,7 @@ Toate rutele cer autentificare (`Authorization: Bearer`).
 
 **WebSocket** `/api/v1/ws`:
 - canal `feed`: aceeași structură ca `/market/{root}/status`, la schimbarea stării și periodic (5 s);
-- canal `market`: preț și bid/ask ale contractului afișat, limitat în frecvență.
+- canal `market`: preț și bid/ask ale contractului afișat, limitat în frecvență, doar de la sursa activă. Mesajul conține `provider`, iar pentru furnizorii de bare `bar_close` și `bar_at`.
 
 ## 9. Rulare
 
@@ -228,3 +233,51 @@ python -m atlas.marketdata.ingest sessions --start 2026-12-01 --end 2027-01-31
 ```
 
 Cu docker compose, serviciul `marketdata` pornește automat. Cu `ATLAS_MARKET_DATA_PROVIDER=none` se oprește imediat. La o eroare de configurare (de ex. cheie lipsă) rămâne pornit și publică starea „error”, ca aplicația să arate motivul. La oprire iese cu codul 2.
+
+### Mai multe surse și furnizorii noi
+
+```bash
+# probă reală (scrie dovada JSON; nu pornește nimic altceva)
+python -m atlas.marketdata.probe --providers massive,ibkr,tradovate,databento --out docs/proof/probe.json
+
+# IBKR întârziat (gratuit) cu fallback pe Massive Basic istoric
+pip install '.[ibkr]'
+ATLAS_MARKET_DATA_PROVIDERS=ibkr,massive ATLAS_IBKR_HOST=127.0.0.1 ATLAS_IBKR_PORT=4002 \
+  ATLAS_MASSIVE_API_KEY=... ATLAS_MASSIVE_PLAN=basic python -m atlas.marketdata.worker
+```
+
+## 10. Mai multe surse: prioritate, fallback, izolare
+
+`ATLAS_MARKET_DATA_PROVIDERS` (listă separată prin virgulă) are prioritate față de `ATLAS_MARKET_DATA_PROVIDER`.
+
+**Pipeline-uri:**
+- Fiecare sursă are pipeline-ul ei complet (secțiunile 1–4), cu propria stare în Redis.
+- Dacă o sursă cade, celelalte continuă.
+- Worker-ul iese cu codul 2 doar dacă toate sursele au eșuat definitiv.
+
+**Configurații refuzate:**
+- nume necunoscute;
+- duplicate;
+- `simulated` împreună cu alte surse (simulatorul rămâne izolat);
+- `simulated` în producție;
+- `file` împreună cu alte surse.
+
+**Alegerea sursei** (`sources.combine`), per instrument:
+1. Se calculează `effective_kind`: o sursă live care întârzie peste prag e tratată ca `delayed`.
+2. Se alege sursa sănătoasă cu rangul cel mai bun: live > delayed > historical.
+3. `fallback=true`, cu motivul, apare dacă o sursă mai bună e configurată dar indisponibilă. O sursă moartă cu tip necunoscut contează ca „posibil mai bună” doar când sursa activă nu e live.
+4. `usable_for_signals` se calculează din poarta `assess()` pe sursa activă, deci rămâne `false` pentru orice altceva decât LIVE sănătos.
+
+**Ce face SourceArbiter:**
+- înregistrează fiecare schimbare de sursă ca eveniment de calitate `source_switched`;
+- publică starea combinată pe canalul `feed`;
+- `GatedHub` blochează prețurile surselor inactive.
+
+**Furnizori de bare** (Massive):
+- trimit evenimente `BAR`, stocate ca bare cu `provider` propriu, niciodată transformate în tranzacții;
+- sunt validate pe grila de tick, coerența OHLC și volum;
+- prospețimea unei surse istorice se măsoară după heartbeat (ultima interogare reușită), iar vârsta datelor apare separat în `data_age_s`.
+
+**Pragurile de întârziere** depind de tip:
+- `delayed`: întârzierea așteptată (600 s) + `ATLAS_FEED_DELAYED_AFTER_MS`;
+- `historical`: nu e marcată ca „întârziată”, fiind veche prin definiție.
