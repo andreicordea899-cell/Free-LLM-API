@@ -11,7 +11,11 @@ Platformă de analiză pentru futures CME (**NQ, ES, GC**), cu backend propriu (
   - Adaptoarele IBKR (întârziat gratuit, cu TWS-ul tău), Massive plătit, Tradovate și Databento sunt scrise, dar neverificate.
   - Nimic din toate acestea nu poate produce semnale, pentru că semnalele cer date LIVE.
   - Detalii: [docs/PROVIDERS.md](docs/PROVIDERS.md) (comparație, limite gratuite, licențe, dovezi), [docs/FREE-DATA-REPORT.md](docs/FREE-DATA-REPORT.md), [docs/PHASE-2-REPORT.md](docs/PHASE-2-REPORT.md) și [docs/MARKET-DATA.md](docs/MARKET-DATA.md).
-- ⏳ Fazele 3–12 urmează: cele 6 strategii, motorul de decizie, semnale, backtest și execuție.
+- 🟡 **Faza 3 (cele 6 strategii) este implementată și testată pe date ISTORICE**, doar pentru cercetare.
+  - 12 luni de bare de 1 minut de la Massive (gratuit) pentru NQ, ES, GC și ZN (doar referință); extensibil la 24 de luni.
+  - Cele 6 strategii rulează ca module analitice separate, cu jurnal append-only, API și ecran Android. **Nu generează semnale și nu raportează performanță** (fără profit/pierdere, costuri sau execuție: faza 9).
+  - Detalii: [docs/STRATEGIES.md](docs/STRATEGIES.md) și [docs/PHASE-3-REPORT.md](docs/PHASE-3-REPORT.md).
+- ⏳ Fazele 4–12 urmează: module analitice de sprijin, motorul de decizie, macro și știri, semnale, backtest și execuție.
 - Detalii: [docs/PHASE-1-REPORT.md](docs/PHASE-1-REPORT.md) și [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Audit de sistem nr. 1 (defecte găsite și reparate, rezultate de teste, limitări): [docs/AUDIT-1.md](docs/AUDIT-1.md). **ATLAS nu este gata de producție.**
 
@@ -24,11 +28,13 @@ atlas/
 │   │   ├── core/       config, logging JSON, securitate (JWT/Argon2), erori, rate-limit
 │   │   ├── db/         modele ORM, sesiune
 │   │   ├── domain/     specificații CME, calendar contracte/roll/sesiuni/sărbători
-│   │   ├── marketdata/ furnizori, normalizare, validare, bare, serii continue, flux în timp real, worker, CLI
-│   │   ├── services/   audit, stare sistem, calendar și stare date de piață, pub/sub
+│   │   ├── marketdata/ furnizori, normalizare, validare, bare, serii continue, flux în timp real, worker, CLI, import istoric
+│   │   ├── analysis/   indicatori cauzali, statistici, profil de volum (faza 3)
+│   │   ├── strategies/ cele 6 strategii + runner (faza 3)
+│   │   ├── services/   audit, stare sistem, calendar și stare date de piață, pub/sub, date și reluare strategii
 │   │   └── api/        rute REST + WebSocket
 │   ├── migrations/     schema bazei de date (Alembic)
-│   └── tests/          195 teste (unit + integrare pe Postgres/Redis reale)
+│   └── tests/          351 teste (unit + integrare pe Postgres/Redis reale)
 ├── android/            aplicația (Kotlin, Compose, Material 3)
 ├── docs/               arhitectură, rapoarte de fază
 ├── docker-compose.yml  TimescaleDB + Redis + migrații + API + worker date de piață

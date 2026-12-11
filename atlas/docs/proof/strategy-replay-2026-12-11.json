@@ -1,0 +1,935 @@
+{
+ "what": "Phase 3 diagnostic replay of the six strategies on Massive historical 1-minute bars (one evaluation per closed 1h bar). RESEARCH ONLY: no profit/loss, no costs, no simulated execution, not validated, not performance.",
+ "label": "Cercetare pe date istorice: NU este performanță. Fără profit/pierdere, fără costuri, fără execuție simulată, nevalidat. Research on historical data: NOT performance.",
+ "run_id": 1,
+ "provider": "massive",
+ "data_kind": "historical",
+ "period": {
+  "start": "2025-12-10T00:00:00+00:00",
+  "end": "2026-12-11T00:00:00+00:00",
+  "step_minutes": 60
+ },
+ "seconds": 461.8,
+ "runtime_ms_p50": {
+  "trend_following": 6.03,
+  "mean_reversion": 3.34,
+  "breakout": 1.2,
+  "liquidity_order_flow": 6.86,
+  "statistical_momentum": 1.43,
+  "macro_intermarket": 1.5
+ },
+ "signals_generated": 0,
+ "signal_gate": "closed: signals need LIVE data (phase 7); this run used HISTORICAL bars",
+ "skipped_no_contract_data": {},
+ "instruments": {
+  "ES": {
+   "evaluations": 5937,
+   "contracts": [
+    "ESH6",
+    "ESH7",
+    "ESM6",
+    "ESU6",
+    "ESZ5",
+    "ESZ6"
+   ],
+   "strategies": {
+    "trend_following": {
+     "status": {
+      "ok": 5937
+     },
+     "direction": {
+      "neutral": 5037,
+      "bearish": 423,
+      "bullish": 477
+     },
+     "directional_share": 0.1516,
+     "mean_strength_when_directional": 0.6399,
+     "setups": 883,
+     "direction_flips": 58
+    },
+    "mean_reversion": {
+     "status": {
+      "ok": 5937
+     },
+     "direction": {
+      "neutral": 5907,
+      "bearish": 16,
+      "bullish": 14
+     },
+     "directional_share": 0.0051,
+     "mean_strength_when_directional": 0.5512,
+     "setups": 30,
+     "direction_flips": 15
+    },
+    "breakout": {
+     "status": {
+      "ok": 5937
+     },
+     "direction": {
+      "neutral": 5740,
+      "bearish": 88,
+      "bullish": 109
+     },
+     "directional_share": 0.0332,
+     "mean_strength_when_directional": 0.6992,
+     "setups": 197,
+     "direction_flips": 104
+    },
+    "liquidity_order_flow": {
+     "status": {
+      "partial": 5937
+     },
+     "direction": {
+      "neutral": 5091,
+      "bearish": 432,
+      "bullish": 414
+     },
+     "directional_share": 0.1425,
+     "mean_strength_when_directional": 0.597,
+     "setups": 846,
+     "direction_flips": 402
+    },
+    "statistical_momentum": {
+     "status": {
+      "insufficient_data": 264,
+      "ok": 5673
+     },
+     "direction": {
+      "neutral": 5789,
+      "bearish": 116,
+      "bullish": 32
+     },
+     "directional_share": 0.0249,
+     "mean_strength_when_directional": 0.5519,
+     "setups": 148,
+     "direction_flips": 12
+    },
+    "macro_intermarket": {
+     "status": {
+      "insufficient_data": 1184,
+      "partial": 4753
+     },
+     "direction": {
+      "neutral": 2693,
+      "bearish": 2512,
+      "bullish": 732
+     },
+     "directional_share": 0.5464,
+     "mean_strength_when_directional": 0.7369,
+     "setups": 0,
+     "direction_flips": 6
+    }
+   },
+   "pairwise_agreement": {
+    "breakout|liquidity_order_flow": {
+     "both_directional": 30,
+     "same_direction": 21,
+     "agreement_rate": 0.7
+    },
+    "breakout|macro_intermarket": {
+     "both_directional": 95,
+     "same_direction": 45,
+     "agreement_rate": 0.4737
+    },
+    "breakout|statistical_momentum": {
+     "both_directional": 2,
+     "same_direction": 1,
+     "agreement_rate": 0.5
+    },
+    "liquidity_order_flow|macro_intermarket": {
+     "both_directional": 460,
+     "same_direction": 225,
+     "agreement_rate": 0.4891
+    },
+    "liquidity_order_flow|statistical_momentum": {
+     "both_directional": 17,
+     "same_direction": 5,
+     "agreement_rate": 0.2941
+    },
+    "mean_reversion|breakout": {
+     "both_directional": 7,
+     "same_direction": 0,
+     "agreement_rate": 0.0
+    },
+    "mean_reversion|liquidity_order_flow": {
+     "both_directional": 10,
+     "same_direction": 0,
+     "agreement_rate": 0.0
+    },
+    "mean_reversion|macro_intermarket": {
+     "both_directional": 20,
+     "same_direction": 8,
+     "agreement_rate": 0.4
+    },
+    "statistical_momentum|macro_intermarket": {
+     "both_directional": 120,
+     "same_direction": 70,
+     "agreement_rate": 0.5833
+    },
+    "trend_following|breakout": {
+     "both_directional": 31,
+     "same_direction": 30,
+     "agreement_rate": 0.9677
+    },
+    "trend_following|liquidity_order_flow": {
+     "both_directional": 108,
+     "same_direction": 53,
+     "agreement_rate": 0.4907
+    },
+    "trend_following|macro_intermarket": {
+     "both_directional": 506,
+     "same_direction": 293,
+     "agreement_rate": 0.5791
+    },
+    "trend_following|statistical_momentum": {
+     "both_directional": 73,
+     "same_direction": 73,
+     "agreement_rate": 1.0
+    }
+   }
+  },
+  "GC": {
+   "evaluations": 5935,
+   "contracts": [
+    "GCG6",
+    "GCG7",
+    "GCJ6",
+    "GCM6",
+    "GCQ6",
+    "GCV6",
+    "GCZ6"
+   ],
+   "strategies": {
+    "trend_following": {
+     "status": {
+      "ok": 5935
+     },
+     "direction": {
+      "neutral": 4766,
+      "bullish": 541,
+      "bearish": 628
+     },
+     "directional_share": 0.197,
+     "mean_strength_when_directional": 0.7123,
+     "setups": 1143,
+     "direction_flips": 64
+    },
+    "mean_reversion": {
+     "status": {
+      "ok": 5935
+     },
+     "direction": {
+      "neutral": 5909,
+      "bullish": 14,
+      "bearish": 12
+     },
+     "directional_share": 0.0044,
+     "mean_strength_when_directional": 0.5427,
+     "setups": 26,
+     "direction_flips": 14
+    },
+    "breakout": {
+     "status": {
+      "ok": 5935
+     },
+     "direction": {
+      "neutral": 5727,
+      "bullish": 90,
+      "bearish": 118
+     },
+     "directional_share": 0.035,
+     "mean_strength_when_directional": 0.7307,
+     "setups": 208,
+     "direction_flips": 101
+    },
+    "liquidity_order_flow": {
+     "status": {
+      "partial": 5935
+     },
+     "direction": {
+      "neutral": 5274,
+      "bullish": 352,
+      "bearish": 309
+     },
+     "directional_share": 0.1114,
+     "mean_strength_when_directional": 0.5581,
+     "setups": 661,
+     "direction_flips": 297
+    },
+    "statistical_momentum": {
+     "status": {
+      "insufficient_data": 261,
+      "ok": 5674
+     },
+     "direction": {
+      "neutral": 5699,
+      "bearish": 169,
+      "bullish": 67
+     },
+     "directional_share": 0.0398,
+     "mean_strength_when_directional": 0.6066,
+     "setups": 236,
+     "direction_flips": 8
+    },
+    "macro_intermarket": {
+     "status": {
+      "insufficient_data": 1188,
+      "partial": 4747
+     },
+     "direction": {
+      "neutral": 4329,
+      "bearish": 1054,
+      "bullish": 552
+     },
+     "directional_share": 0.2706,
+     "mean_strength_when_directional": 0.5484,
+     "setups": 0,
+     "direction_flips": 4
+    }
+   },
+   "pairwise_agreement": {
+    "breakout|liquidity_order_flow": {
+     "both_directional": 29,
+     "same_direction": 24,
+     "agreement_rate": 0.8276
+    },
+    "breakout|macro_intermarket": {
+     "both_directional": 45,
+     "same_direction": 25,
+     "agreement_rate": 0.5556
+    },
+    "breakout|statistical_momentum": {
+     "both_directional": 6,
+     "same_direction": 5,
+     "agreement_rate": 0.8333
+    },
+    "liquidity_order_flow|macro_intermarket": {
+     "both_directional": 190,
+     "same_direction": 92,
+     "agreement_rate": 0.4842
+    },
+    "liquidity_order_flow|statistical_momentum": {
+     "both_directional": 13,
+     "same_direction": 5,
+     "agreement_rate": 0.3846
+    },
+    "mean_reversion|breakout": {
+     "both_directional": 8,
+     "same_direction": 0,
+     "agreement_rate": 0.0
+    },
+    "mean_reversion|liquidity_order_flow": {
+     "both_directional": 3,
+     "same_direction": 2,
+     "agreement_rate": 0.6667
+    },
+    "mean_reversion|macro_intermarket": {
+     "both_directional": 6,
+     "same_direction": 4,
+     "agreement_rate": 0.6667
+    },
+    "statistical_momentum|macro_intermarket": {
+     "both_directional": 52,
+     "same_direction": 16,
+     "agreement_rate": 0.3077
+    },
+    "trend_following|breakout": {
+     "both_directional": 34,
+     "same_direction": 29,
+     "agreement_rate": 0.8529
+    },
+    "trend_following|liquidity_order_flow": {
+     "both_directional": 106,
+     "same_direction": 41,
+     "agreement_rate": 0.3868
+    },
+    "trend_following|macro_intermarket": {
+     "both_directional": 278,
+     "same_direction": 93,
+     "agreement_rate": 0.3345
+    },
+    "trend_following|statistical_momentum": {
+     "both_directional": 144,
+     "same_direction": 144,
+     "agreement_rate": 1.0
+    }
+   }
+  },
+  "NQ": {
+   "evaluations": 5935,
+   "contracts": [
+    "NQH6",
+    "NQH7",
+    "NQM6",
+    "NQU6",
+    "NQZ5",
+    "NQZ6"
+   ],
+   "strategies": {
+    "trend_following": {
+     "status": {
+      "ok": 5935
+     },
+     "direction": {
+      "neutral": 4892,
+      "bearish": 509,
+      "bullish": 534
+     },
+     "directional_share": 0.1757,
+     "mean_strength_when_directional": 0.6597,
+     "setups": 1018,
+     "direction_flips": 57
+    },
+    "mean_reversion": {
+     "status": {
+      "ok": 5935
+     },
+     "direction": {
+      "neutral": 5901,
+      "bearish": 19,
+      "bullish": 15
+     },
+     "directional_share": 0.0057,
+     "mean_strength_when_directional": 0.5517,
+     "setups": 34,
+     "direction_flips": 13
+    },
+    "breakout": {
+     "status": {
+      "ok": 5935
+     },
+     "direction": {
+      "neutral": 5723,
+      "bullish": 109,
+      "bearish": 103
+     },
+     "directional_share": 0.0357,
+     "mean_strength_when_directional": 0.7002,
+     "setups": 212,
+     "direction_flips": 113
+    },
+    "liquidity_order_flow": {
+     "status": {
+      "partial": 5935
+     },
+     "direction": {
+      "neutral": 5121,
+      "bearish": 374,
+      "bullish": 440
+     },
+     "directional_share": 0.1372,
+     "mean_strength_when_directional": 0.5959,
+     "setups": 814,
+     "direction_flips": 359
+    },
+    "statistical_momentum": {
+     "status": {
+      "insufficient_data": 264,
+      "ok": 5671
+     },
+     "direction": {
+      "neutral": 5767,
+      "bearish": 146,
+      "bullish": 22
+     },
+     "directional_share": 0.0283,
+     "mean_strength_when_directional": 0.5822,
+     "setups": 168,
+     "direction_flips": 8
+    },
+    "macro_intermarket": {
+     "status": {
+      "insufficient_data": 1184,
+      "partial": 4751
+     },
+     "direction": {
+      "neutral": 2801,
+      "bearish": 2149,
+      "bullish": 985
+     },
+     "directional_share": 0.5281,
+     "mean_strength_when_directional": 0.796,
+     "setups": 0,
+     "direction_flips": 10
+    }
+   },
+   "pairwise_agreement": {
+    "breakout|liquidity_order_flow": {
+     "both_directional": 36,
+     "same_direction": 28,
+     "agreement_rate": 0.7778
+    },
+    "breakout|macro_intermarket": {
+     "both_directional": 103,
+     "same_direction": 47,
+     "agreement_rate": 0.4563
+    },
+    "breakout|statistical_momentum": {
+     "both_directional": 3,
+     "same_direction": 3,
+     "agreement_rate": 1.0
+    },
+    "liquidity_order_flow|macro_intermarket": {
+     "both_directional": 435,
+     "same_direction": 214,
+     "agreement_rate": 0.492
+    },
+    "liquidity_order_flow|statistical_momentum": {
+     "both_directional": 19,
+     "same_direction": 10,
+     "agreement_rate": 0.5263
+    },
+    "mean_reversion|breakout": {
+     "both_directional": 6,
+     "same_direction": 0,
+     "agreement_rate": 0.0
+    },
+    "mean_reversion|liquidity_order_flow": {
+     "both_directional": 7,
+     "same_direction": 1,
+     "agreement_rate": 0.1429
+    },
+    "mean_reversion|macro_intermarket": {
+     "both_directional": 19,
+     "same_direction": 11,
+     "agreement_rate": 0.5789
+    },
+    "statistical_momentum|macro_intermarket": {
+     "both_directional": 126,
+     "same_direction": 46,
+     "agreement_rate": 0.3651
+    },
+    "trend_following|breakout": {
+     "both_directional": 32,
+     "same_direction": 30,
+     "agreement_rate": 0.9375
+    },
+    "trend_following|liquidity_order_flow": {
+     "both_directional": 127,
+     "same_direction": 72,
+     "agreement_rate": 0.5669
+    },
+    "trend_following|macro_intermarket": {
+     "both_directional": 580,
+     "same_direction": 263,
+     "agreement_rate": 0.4534
+    },
+    "trend_following|statistical_momentum": {
+     "both_directional": 109,
+     "same_direction": 109,
+     "agreement_rate": 1.0
+    }
+   }
+  }
+ },
+ "rolls": {
+  "NQ:NQZ5": [
+   {
+    "from": "NQU5",
+    "to": "NQZ5",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "NQ:NQH6": [
+   {
+    "from": "NQZ5",
+    "to": "NQH6",
+    "at": "2025-12-10T21:57:00",
+    "spread": 258.0
+   },
+   {
+    "from": "NQU5",
+    "to": "NQZ5",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "NQ:NQM6": [
+   {
+    "from": "NQH6",
+    "to": "NQM6",
+    "at": "2026-03-11T20:59:00",
+    "spread": 209.25
+   },
+   {
+    "from": "NQZ5",
+    "to": "NQH6",
+    "at": "2025-12-10T21:57:00",
+    "spread": 258.0
+   },
+   {
+    "from": "NQU5",
+    "to": "NQZ5",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "NQ:NQU6": [
+   {
+    "from": "NQM6",
+    "to": "NQU6",
+    "at": "2026-06-09T20:56:00",
+    "spread": 287.5
+   },
+   {
+    "from": "NQH6",
+    "to": "NQM6",
+    "at": "2026-03-11T20:59:00",
+    "spread": 209.25
+   },
+   {
+    "from": "NQZ5",
+    "to": "NQH6",
+    "at": "2025-12-10T21:57:00",
+    "spread": 258.0
+   }
+  ],
+  "NQ:NQZ6": [
+   {
+    "from": "NQU6",
+    "to": "NQZ6",
+    "at": "2026-09-09T20:59:00",
+    "spread": 295.0
+   },
+   {
+    "from": "NQM6",
+    "to": "NQU6",
+    "at": "2026-06-09T20:56:00",
+    "spread": 287.5
+   },
+   {
+    "from": "NQH6",
+    "to": "NQM6",
+    "at": "2026-03-11T20:59:00",
+    "spread": 209.25
+   }
+  ],
+  "NQ:NQH7": [
+   {
+    "from": "NQZ6",
+    "to": "NQH7",
+    "at": "2026-12-09T21:59:00",
+    "spread": 267.0
+   },
+   {
+    "from": "NQU6",
+    "to": "NQZ6",
+    "at": "2026-09-09T20:59:00",
+    "spread": 295.0
+   },
+   {
+    "from": "NQM6",
+    "to": "NQU6",
+    "at": "2026-06-09T20:56:00",
+    "spread": 287.5
+   }
+  ],
+  "ES:ESZ5": [
+   {
+    "from": "ESU5",
+    "to": "ESZ5",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "GC:GCG6": [
+   {
+    "from": "GCZ5",
+    "to": "GCG6",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "ZN:ZNH6": [
+   {
+    "from": "ZNZ5",
+    "to": "ZNH6",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "ES:ESH6": [
+   {
+    "from": "ESZ5",
+    "to": "ESH6",
+    "at": "2025-12-10T21:59:00",
+    "spread": 58.25
+   },
+   {
+    "from": "ESU5",
+    "to": "ESZ5",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "GC:GCJ6": [
+   {
+    "from": "GCG6",
+    "to": "GCJ6",
+    "at": "2026-01-27T21:59:00",
+    "spread": 39.2
+   },
+   {
+    "from": "GCZ5",
+    "to": "GCG6",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "ZN:ZNM6": [
+   {
+    "from": "ZNH6",
+    "to": "ZNM6",
+    "at": "2026-02-24T21:59:00",
+    "spread": -0.0625
+   },
+   {
+    "from": "ZNZ5",
+    "to": "ZNH6",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "ES:ESM6": [
+   {
+    "from": "ESH6",
+    "to": "ESM6",
+    "at": "2026-03-11T20:59:00",
+    "spread": 50.25
+   },
+   {
+    "from": "ESZ5",
+    "to": "ESH6",
+    "at": "2025-12-10T21:59:00",
+    "spread": 58.25
+   },
+   {
+    "from": "ESU5",
+    "to": "ESZ5",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "GC:GCM6": [
+   {
+    "from": "GCJ6",
+    "to": "GCM6",
+    "at": "2026-03-26T20:59:00",
+    "spread": 30.7
+   },
+   {
+    "from": "GCG6",
+    "to": "GCJ6",
+    "at": "2026-01-27T21:59:00",
+    "spread": 39.2
+   },
+   {
+    "from": "GCZ5",
+    "to": "GCG6",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "GC:GCQ6": [
+   {
+    "from": "GCM6",
+    "to": "GCQ6",
+    "at": "2026-05-26T20:59:00",
+    "spread": 34.2
+   },
+   {
+    "from": "GCJ6",
+    "to": "GCM6",
+    "at": "2026-03-26T20:59:00",
+    "spread": 30.7
+   },
+   {
+    "from": "GCG6",
+    "to": "GCJ6",
+    "at": "2026-01-27T21:59:00",
+    "spread": 39.2
+   }
+  ],
+  "ZN:ZNU6": [
+   {
+    "from": "ZNM6",
+    "to": "ZNU6",
+    "at": "2026-05-26T20:59:00",
+    "spread": -0.265625
+   },
+   {
+    "from": "ZNH6",
+    "to": "ZNM6",
+    "at": "2026-02-24T21:59:00",
+    "spread": -0.0625
+   },
+   {
+    "from": "ZNZ5",
+    "to": "ZNH6",
+    "spread": null,
+    "note": "no common minute: history cut"
+   }
+  ],
+  "ES:ESU6": [
+   {
+    "from": "ESM6",
+    "to": "ESU6",
+    "at": "2026-06-09T20:59:00",
+    "spread": 60.75
+   },
+   {
+    "from": "ESH6",
+    "to": "ESM6",
+    "at": "2026-03-11T20:59:00",
+    "spread": 50.25
+   },
+   {
+    "from": "ESZ5",
+    "to": "ESH6",
+    "at": "2025-12-10T21:59:00",
+    "spread": 58.25
+   }
+  ],
+  "GC:GCV6": [
+   {
+    "from": "GCQ6",
+    "to": "GCV6",
+    "at": "2026-07-28T20:58:00",
+    "spread": 28.6
+   },
+   {
+    "from": "GCM6",
+    "to": "GCQ6",
+    "at": "2026-05-26T20:59:00",
+    "spread": 34.2
+   },
+   {
+    "from": "GCJ6",
+    "to": "GCM6",
+    "at": "2026-03-26T20:59:00",
+    "spread": 30.7
+   }
+  ],
+  "ZN:ZNZ6": [
+   {
+    "from": "ZNU6",
+    "to": "ZNZ6",
+    "at": "2026-08-26T20:59:00",
+    "spread": -0.21875
+   },
+   {
+    "from": "ZNM6",
+    "to": "ZNU6",
+    "at": "2026-05-26T20:59:00",
+    "spread": -0.265625
+   },
+   {
+    "from": "ZNH6",
+    "to": "ZNM6",
+    "at": "2026-02-24T21:59:00",
+    "spread": -0.0625
+   }
+  ],
+  "ES:ESZ6": [
+   {
+    "from": "ESU6",
+    "to": "ESZ6",
+    "at": "2026-09-09T20:59:00",
+    "spread": 65.5
+   },
+   {
+    "from": "ESM6",
+    "to": "ESU6",
+    "at": "2026-06-09T20:59:00",
+    "spread": 60.75
+   },
+   {
+    "from": "ESH6",
+    "to": "ESM6",
+    "at": "2026-03-11T20:59:00",
+    "spread": 50.25
+   }
+  ],
+  "GC:GCZ6": [
+   {
+    "from": "GCV6",
+    "to": "GCZ6",
+    "at": "2026-09-25T20:59:00",
+    "spread": 33.3
+   },
+   {
+    "from": "GCQ6",
+    "to": "GCV6",
+    "at": "2026-07-28T20:58:00",
+    "spread": 28.6
+   },
+   {
+    "from": "GCM6",
+    "to": "GCQ6",
+    "at": "2026-05-26T20:59:00",
+    "spread": 34.2
+   }
+  ],
+  "GC:GCG7": [
+   {
+    "from": "GCZ6",
+    "to": "GCG7",
+    "at": "2026-11-24T21:59:00",
+    "spread": 28.9
+   },
+   {
+    "from": "GCV6",
+    "to": "GCZ6",
+    "at": "2026-09-25T20:59:00",
+    "spread": 33.3
+   },
+   {
+    "from": "GCQ6",
+    "to": "GCV6",
+    "at": "2026-07-28T20:58:00",
+    "spread": 28.6
+   }
+  ],
+  "ZN:ZNH7": [
+   {
+    "from": "ZNZ6",
+    "to": "ZNH7",
+    "at": "2026-11-24T21:59:00",
+    "spread": -0.109375
+   },
+   {
+    "from": "ZNU6",
+    "to": "ZNZ6",
+    "at": "2026-08-26T20:59:00",
+    "spread": -0.21875
+   },
+   {
+    "from": "ZNM6",
+    "to": "ZNU6",
+    "at": "2026-05-26T20:59:00",
+    "spread": -0.265625
+   }
+  ],
+  "ES:ESH7": [
+   {
+    "from": "ESZ6",
+    "to": "ESH7",
+    "at": "2026-12-09T21:59:00",
+    "spread": 66.25
+   },
+   {
+    "from": "ESU6",
+    "to": "ESZ6",
+    "at": "2026-09-09T20:59:00",
+    "spread": 65.5
+   },
+   {
+    "from": "ESM6",
+    "to": "ESU6",
+    "at": "2026-06-09T20:59:00",
+    "spread": 60.75
+   }
+  ]
+ }
+}

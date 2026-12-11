@@ -12,6 +12,7 @@ import ai.atlas.futures.data.MarketStatusDto
 import ai.atlas.futures.data.OverviewItemDto
 import ai.atlas.futures.data.ServerUrlCheck
 import ai.atlas.futures.data.SignalDto
+import ai.atlas.futures.data.StrategiesLatestDto
 import ai.atlas.futures.data.SystemStatusDto
 import ai.atlas.futures.data.TokenStore
 import ai.atlas.futures.data.checkServerUrl
@@ -55,6 +56,15 @@ data class UiState(
     val contracts: Map<String, List<ContractDto>> = emptyMap(),
     val live: LiveConn = LiveConn.DISCONNECTED,
     val chart: ChartState = ChartState(),
+    val strategies: StrategiesState = StrategiesState(),
+)
+
+/** Latest research evaluations of the six strategies for [root] (Phase 3; never signals). */
+data class StrategiesState(
+    val root: String = "NQ",
+    val loading: Boolean = false,
+    val latest: StrategiesLatestDto? = null,
+    val error: String? = null,
 )
 
 /** Bars shown by the chart screen. [bars] belong to [root]/[timeframe] only when [key] matches. */
@@ -211,6 +221,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (e.isUnauthorized) logout()
                 _state.update { s ->
                     if (s.chart.key != sel.key) s else s.copy(chart = s.chart.copy(loading = false, error = e.message))
+                }
+            }
+        }
+    }
+
+    fun selectStrategies(root: String) {
+        _state.update { it.copy(strategies = it.strategies.copy(root = root, latest = null, error = null)) }
+        loadStrategies()
+    }
+
+    fun loadStrategies() {
+        val root = _state.value.strategies.root
+        _state.update { it.copy(strategies = it.strategies.copy(loading = true)) }
+        viewModelScope.launch {
+            try {
+                val latest = authed { it.strategiesLatest(root) }
+                _state.update { s ->
+                    if (s.strategies.root != root) s else s.copy(strategies = s.strategies.copy(loading = false, latest = latest, error = null))
+                }
+            } catch (e: ApiException) {
+                if (e.isUnauthorized) logout()
+                _state.update { s ->
+                    if (s.strategies.root != root) s else s.copy(strategies = s.strategies.copy(loading = false, error = e.message))
                 }
             }
         }

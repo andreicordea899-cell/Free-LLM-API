@@ -75,7 +75,7 @@
     <string name="multiplier">Multiplicator $%1$s / punct</string>
     <string name="contract_chain">Lanț de contracte</string>
     <string name="decision_none">FĂRĂ DECIZIE</string>
-    <string name="decision_none_note">Motorul de decizie și cele 6 strategii vin în fazele 3–5. Nu se afișează niciun LONG/SHORT fără analiză reală.</string>
+    <string name="decision_none_note">Cele 6 strategii (faza 3) rulează doar pe date istorice, pentru cercetare. Motorul de decizie vine în faza 5. Nu se afișează niciun LONG/SHORT fără date LIVE și decizie reală.</string>
     <!-- Signals -->
     <string name="signals_empty">Niciun semnal. Generarea semnalelor necesită un furnizor autorizat de date CME (faza 2) și motorul de decizie (fazele 3–7).</string>
     <string name="signal_simulated">SIMULAT</string>
@@ -140,4 +140,46 @@
     <string name="chart_target">TP</string>
     <string name="settings_licenses">Licențe</string>
     <string name="settings_licenses_body">TradingView Lightweight Charts™, Copyright © 2026 TradingView, Inc., https://www.tradingview.com/ — licență Apache 2.0. Biblioteca doar desenează graficele; datele sunt ale ATLAS.</string>
+    <!-- Strategies (Phase 3) -->
+    <string name="strat_research">CERCETARE · DATE ISTORICE</string>
+    <string name="strat_research_note">Evaluări ale celor 6 strategii pe date istorice, doar pentru diagnostic. NU sunt semnale și NU reprezintă performanță: fără profit/pierdere, fără costuri, fără execuție, nevalidate.</string>
+    <string name="strat_gate_closed">Generarea semnalelor este oprită: necesită date LIVE autorizate și motorul de decizie (fazele 5–7).</string>
+    <string name="strat_gate_open">Poarta de semnal raportează date LIVE.</string>
+    <string name="strat_none">Nicio evaluare a strategiilor nu a fost rulată încă pentru acest instrument.</string>
+    <string name="strat_error">Evaluările nu au putut fi încărcate: %1$s</string>
+    <string name="strat_agreement">Acord între strategii</string>
+    <string name="strat_bullish_n">Bullish: %1$d</string>
+    <string name="strat_bearish_n">Bearish: %1$d</string>
+    <string name="strat_neutral_n">Neutre: %1$d</string>
+    <string name="strat_no_combined">Nicio decizie combinată: combinarea strategiilor este rolul motorului de decizie global (faza 5). Dezacordul rămâne vizibil.</string>
+    <string name="strat_contract">Contract</string>
+    <string name="strat_data_kind">Tip date</string>
+    <string name="strat_as_of">Momentul evaluării</string>
+    <string name="strat_score">scor %1$d/100 (nu este probabilitate)</string>
+    <string name="strat_regime">Regim</string>
+    <string name="strat_setup_title">Configurație (doar analiză, nu ordin)</string>
+    <string name="strat_side">Direcție</string>
+    <string name="strat_entry">Zonă intrare</string>
+    <string name="strat_invalidation_level">Invalidare</string>
+    <string name="strat_targets">Ținte</string>
+    <string name="strat_horizon">Orizont</string>
+    <string name="strat_setup_note">Nicio strategie nu execută ordine. Configurația este doar o intrare pentru motorul de decizie.</string>
+    <string name="strat_unavailable">Date indisponibile: %1$s</string>
+    <string name="strat_invalidation">Condiții de invalidare</string>
+    <string name="strat_evidence">Dovezi</string>
+    <string name="strat_tap_details">Atinge pentru dovezi și invalidare</string>
+    <string name="strat_trend">1 · Urmărirea trendului</string>
+    <string name="strat_mean_reversion">2 · Revenire la medie</string>
+    <string name="strat_breakout">3 · Breakout</string>
+    <string name="strat_liquidity">4 · Lichiditate și flux de ordine</string>
+    <string name="strat_momentum">5 · Momentum statistic</string>
+    <string name="strat_macro">6 · Macro și intermarket</string>
+    <string name="strat_status_ok">EVALUAT</string>
+    <string name="strat_status_partial">PARȚIAL</string>
+    <string name="strat_status_insufficient">DATE INSUFICIENTE</string>
+    <string name="strat_status_unavailable">DATE INDISPONIBILE</string>
+    <string name="strat_status_error">EROARE</string>
+    <string name="strat_dir_bullish">BULLISH</string>
+    <string name="strat_dir_bearish">BEARISH</string>
+    <string name="strat_dir_neutral">NEUTRU</string>
 </resources>

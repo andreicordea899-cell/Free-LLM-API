@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
-from atlas.api.routes import auth, health, instruments, market, signals, system, ws
+from atlas.api.routes import auth, health, instruments, market, signals, strategies, system, ws
 from atlas.core.config import Settings, get_settings
 from atlas.core.errors import install_error_handlers
 from atlas.core.logging import configure_logging, request_id_var
@@ -151,6 +151,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         system.router,
         signals.router,
         market.router,
+        strategies.router,
         ws.router,
     ):
         app.include_router(r, prefix=API_PREFIX)

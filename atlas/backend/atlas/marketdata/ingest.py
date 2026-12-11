@@ -15,7 +15,7 @@ import argparse
 import asyncio
 import json
 import sys
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import text
@@ -201,6 +201,16 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("--end", required=True, type=date.fromisoformat)
     rc = sub.add_parser("reconcile")
     rc.add_argument("--symbols", required=True)
+    sub.add_parser("observed-calendar", help="write calendar entries observed in provider data (source 'provider')")
+    hi = sub.add_parser("history", help="front-contract bars for the strategies (resumable)")
+    hi.add_argument("--roots", default="NQ,ES,GC")
+    hi.add_argument("--months", type=int, default=12, help="length of the period ending at --end (12 now, 24 later)")
+    hi.add_argument("--start", type=date.fromisoformat, help="overrides --months")
+    hi.add_argument("--end", type=date.fromisoformat, help="last trading date (default: yesterday, UTC)")
+    hi.add_argument("--reference", default="", help="reference roots read for context only, e.g. ZN")
+    hi.add_argument("--warmup-days", type=int, default=14)
+    hi.add_argument("--no-resume", action="store_true")
+    hi.add_argument("--report", type=Path, help="also write the JSON report to this file")
     return ap
 
 
@@ -218,9 +228,29 @@ async def _main(a: argparse.Namespace, settings: Settings) -> dict:
                 n_over = await load_overrides(s)
                 n = await sync_trading_sessions(s, a.start, a.end, settings.market_data_roots)
             return {"sessions_written": n, "overrides_loaded": n_over}
+        if a.cmd == "observed-calendar":
+            from atlas.marketdata.observed_calendar import write_observed
+            from atlas.services.market_calendar import load_overrides
+
+            async with db.sessionmaker() as s:
+                n = await write_observed(s)
+                total = await load_overrides(s)
+            return {"inserted": n, "overrides_loaded": total}
         provider = create_provider(settings)
         if provider is None:
             raise SystemExit("ATLAS_MARKET_DATA_PROVIDER is 'none'")
+        if a.cmd == "history":
+            from atlas.marketdata.history import import_history, period
+
+            end = a.end or (datetime.now(UTC).date() - timedelta(days=1))
+            start = a.start or period(a.months, end)[0]
+            roots = [r.strip().upper() for r in f"{a.roots},{a.reference}".split(",") if r.strip()]
+            out = await import_history(
+                db, provider, roots, start, end, warmup_days=a.warmup_days, resume=not a.no_resume
+            )
+            if a.report:
+                a.report.write_text(json.dumps(out, indent=2, default=str))
+            return out
         symbols = [s.strip().upper() for s in a.symbols.split(",") if s.strip()]
         if a.cmd == "provider":
             for t in (a.start, a.end):

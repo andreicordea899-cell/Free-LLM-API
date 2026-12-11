@@ -124,8 +124,9 @@ O validare „secvență per contract” presupune că furnizorul numerotează f
 - **ETH:** restul timpului de tranzacționare.
 - **Sărbători:**
   - închise complet: Anul Nou, Vinerea Mare, Crăciunul;
-  - cu sesiune scurtă (oprire la 13:00 ET): MLK, Presidents, Memorial, Juneteenth, Independence, Labor, Thanksgiving.
-- **Închidere anticipată:** vinerea de după Thanksgiving (equity 13:15 ET, metale 13:45 ET).
+  - cu sesiune scurtă: MLK, Presidents, Memorial, Juneteenth, Independence, Labor, Thanksgiving. Oprire la 13:00 ET pentru equity și la **14:30 ET pentru metale** (faza 3: corectat după tranzacțiile reale din datele Massive; înainte era 13:00 pentru toate).
+- **Închidere anticipată:** vinerea de după Thanksgiving (equity 13:15 ET, metale **14:45 ET**, corectat la fel; înainte 13:45).
+- **Zile observate în date (faza 3):** 2026-04-03 (Vinerea Mare, zi cu raport NFP): ES/NQ au avut o sesiune scurtă până la 09:15 ET, nu închidere completă. E înregistrată ca override cu sursa `provider` (`atlas/marketdata/observed_calendar.py`, comanda `python -m atlas.marketdata.ingest observed-calendar`).
 - **Ora de vară (DST):** calculată prin `America/New_York`. Deschiderea de duminică e la 22:00 UTC vara și la 23:00 UTC iarna (testat pe 8 martie și 1 noiembrie 2026).
 
 **Calendarul oficial câștigă.** Un administrator înregistrează un anunț CME prin `POST /market/calendar/overrides` (sursă `cme_official`/`provider`/`admin`, cu referința documentului). Înregistrarea înlocuiește ziua calculată, iar diferența față de calendarul calculat rămâne vizibilă. Tabelul `trading_sessions` păstrează orarul generat pentru fiecare zi (worker-ul îl regenerează pentru −7…+60 de zile).
@@ -135,7 +136,7 @@ O validare „secvență per contract” presupune că furnizorul numerotează f
 - Orarul din Ajunul Crăciunului 2026: nu a fost găsit.
 - Calendarul oficial de sărbători CME confirmă doar zilele: Thanksgiving 26–28 nov 2026 și Crăciun 24–26 dec ([cmegroup.com/tools-information/holiday-calendar.html](https://www.cmegroup.com/tools-information/holiday-calendar.html)).
 
-Aceste ore trebuie confirmate din anunțurile CME și introduse ca overrides.
+Aceste ore trebuie confirmate din anunțurile CME și introduse ca overrides. Orele metalelor și sesiunea din Vinerea Mare 2026 sunt confirmate doar de tranzacțiile observate: site-ul CME a refuzat accesul automat (403, termenii de utilizare a datelor), deci confirmarea oficială rămâne de făcut manual.
 
 **Serii continue:** construite din barele contractelor individuale, `back_adjusted` sau `unadjusted`, cu punctul de roll din calendar.
 - Ajustarea = închiderea noului contract − închiderea vechiului contract la ultima bară a vechiului.

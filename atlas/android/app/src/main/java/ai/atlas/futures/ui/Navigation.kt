@@ -40,7 +40,7 @@ enum class Screen(val route: String, @StringRes val title: Int, val icon: ImageV
     val available get() = phase <= CURRENT_PHASE
 
     companion object {
-        const val CURRENT_PHASE = 2
+        const val CURRENT_PHASE = 3
         fun fromRoute(route: String?): Screen = entries.firstOrNull { it.route == route } ?: Dashboard
     }
 }

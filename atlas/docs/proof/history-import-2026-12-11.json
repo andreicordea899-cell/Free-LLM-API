@@ -1,0 +1,386 @@
+{
+ "what": "Massive (Basic, free) 1-minute historical aggregates imported into ATLAS for Phase 3 research. Counts only: no vendor data is stored in this repository.",
+ "data_kind": "historical",
+ "usable_for_signals": false,
+ "first_import": {
+  "period": [
+   "2025-12-10",
+   "2026-12-10"
+  ],
+  "requests": 45,
+  "totals": {
+   "received": 1607901,
+   "accepted": 1605380,
+   "rejected": 2521,
+   "sent_to_db": 1605380
+  },
+  "quality_issues": {
+   "outside_session": 2521
+  },
+  "windows": [
+   {
+    "contract": "NQZ5",
+    "root": "NQ",
+    "received": 15437,
+    "accepted": 15437,
+    "rejected": 0,
+    "pages": 1,
+    "first_bar": "2025-11-25T00:00:00+00:00",
+    "last_bar": "2025-12-10T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "NQH6",
+    "root": "NQ",
+    "received": 89727,
+    "accepted": 89727,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2025-11-26T00:18:00+00:00",
+    "last_bar": "2026-03-11T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "NQM6",
+    "root": "NQ",
+    "received": 94971,
+    "accepted": 94062,
+    "rejected": 909,
+    "pages": 2,
+    "first_bar": "2026-02-25T00:18:00+00:00",
+    "last_bar": "2026-06-09T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "NQU6",
+    "root": "NQ",
+    "received": 96994,
+    "accepted": 96994,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-05-26T00:00:00+00:00",
+    "last_bar": "2026-09-09T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "NQZ6",
+    "root": "NQ",
+    "received": 93595,
+    "accepted": 93595,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-08-26T00:00:00+00:00",
+    "last_bar": "2026-12-09T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "NQH7",
+    "root": "NQ",
+    "received": 7319,
+    "accepted": 7319,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-11-25T00:00:00+00:00",
+    "last_bar": "2026-12-10T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ESZ5",
+    "root": "ES",
+    "received": 15431,
+    "accepted": 15431,
+    "rejected": 0,
+    "pages": 1,
+    "first_bar": "2025-11-25T00:00:00+00:00",
+    "last_bar": "2025-12-10T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ESH6",
+    "root": "ES",
+    "received": 92579,
+    "accepted": 92579,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2025-11-26T00:00:00+00:00",
+    "last_bar": "2026-03-11T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ESM6",
+    "root": "ES",
+    "received": 97989,
+    "accepted": 97074,
+    "rejected": 915,
+    "pages": 2,
+    "first_bar": "2026-02-25T00:09:00+00:00",
+    "last_bar": "2026-06-09T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ESU6",
+    "root": "ES",
+    "received": 98339,
+    "accepted": 98339,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-05-26T00:00:00+00:00",
+    "last_bar": "2026-09-09T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ESZ6",
+    "root": "ES",
+    "received": 95677,
+    "accepted": 95677,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-08-26T00:00:00+00:00",
+    "last_bar": "2026-12-09T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ESH7",
+    "root": "ES",
+    "received": 10003,
+    "accepted": 10003,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-11-25T00:00:00+00:00",
+    "last_bar": "2026-12-10T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCG6",
+    "root": "GC",
+    "received": 59355,
+    "accepted": 59121,
+    "rejected": 234,
+    "pages": 2,
+    "first_bar": "2025-11-25T00:00:00+00:00",
+    "last_bar": "2026-01-27T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCJ6",
+    "root": "GC",
+    "received": 70212,
+    "accepted": 70070,
+    "rejected": 142,
+    "pages": 2,
+    "first_bar": "2026-01-13T00:00:00+00:00",
+    "last_bar": "2026-03-26T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCM6",
+    "root": "GC",
+    "received": 70220,
+    "accepted": 70133,
+    "rejected": 87,
+    "pages": 2,
+    "first_bar": "2026-03-12T00:00:00+00:00",
+    "last_bar": "2026-05-26T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCQ6",
+    "root": "GC",
+    "received": 72662,
+    "accepted": 72604,
+    "rejected": 58,
+    "pages": 2,
+    "first_bar": "2026-05-12T00:00:00+00:00",
+    "last_bar": "2026-07-28T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCV6",
+    "root": "GC",
+    "received": 50770,
+    "accepted": 50740,
+    "rejected": 30,
+    "pages": 2,
+    "first_bar": "2026-07-14T00:00:00+00:00",
+    "last_bar": "2026-09-27T23:48:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCZ6",
+    "root": "GC",
+    "received": 71804,
+    "accepted": 71804,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-09-13T22:00:00+00:00",
+    "last_bar": "2026-11-24T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCG7",
+    "root": "GC",
+    "received": 27493,
+    "accepted": 27347,
+    "rejected": 146,
+    "pages": 2,
+    "first_bar": "2026-11-10T00:00:00+00:00",
+    "last_bar": "2026-12-10T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ZNH6",
+    "root": "ZN",
+    "received": 78650,
+    "accepted": 78650,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2025-11-25T00:00:00+00:00",
+    "last_bar": "2026-02-24T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ZNM6",
+    "root": "ZN",
+    "received": 91076,
+    "accepted": 91076,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-02-10T00:10:00+00:00",
+    "last_bar": "2026-05-26T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ZNU6",
+    "root": "ZN",
+    "received": 90992,
+    "accepted": 90992,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-05-12T00:00:00+00:00",
+    "last_bar": "2026-08-26T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ZNZ6",
+    "root": "ZN",
+    "received": 92261,
+    "accepted": 92261,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-08-12T00:00:00+00:00",
+    "last_bar": "2026-11-24T23:58:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "ZNH7",
+    "root": "ZN",
+    "received": 24345,
+    "accepted": 24345,
+    "rejected": 0,
+    "pages": 1,
+    "first_bar": "2026-11-10T00:21:00+00:00",
+    "last_bar": "2026-12-10T23:59:00+00:00",
+    "rejections": {}
+   }
+  ]
+ },
+ "finding": "The 2,521 outside_session rejections of the first import were real trades at times the computed calendar called closed: GC holiday halt is 14:30 ET (not 13:00) and the Black Friday GC halt 14:45 ET (not 13:45); 2026-04-03 (Good Friday, NFP day) ES/NQ traded an abbreviated session until 09:15 ET. The calendar was corrected (metals) and the Good Friday session added as an observed provider override; the affected windows were re-imported.",
+ "reimport_good_friday_es_nq": {
+  "totals": {
+   "received": 34704,
+   "accepted": 34704,
+   "rejected": 0,
+   "sent_to_db": 34704
+  },
+  "quality_issues": {}
+ },
+ "reimport_gc_12_months": {
+  "totals": {
+   "received": 422636,
+   "accepted": 422636,
+   "rejected": 0,
+   "sent_to_db": 422636
+  },
+  "quality_issues": {},
+  "windows": [
+   {
+    "contract": "GCG6",
+    "root": "GC",
+    "received": 59355,
+    "accepted": 59355,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2025-11-25T00:00:00+00:00",
+    "last_bar": "2026-01-27T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCJ6",
+    "root": "GC",
+    "received": 70212,
+    "accepted": 70212,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-01-13T00:00:00+00:00",
+    "last_bar": "2026-03-26T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCM6",
+    "root": "GC",
+    "received": 70220,
+    "accepted": 70220,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-03-12T00:00:00+00:00",
+    "last_bar": "2026-05-26T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCQ6",
+    "root": "GC",
+    "received": 72662,
+    "accepted": 72662,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-05-12T00:00:00+00:00",
+    "last_bar": "2026-07-28T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCV6",
+    "root": "GC",
+    "received": 50770,
+    "accepted": 50770,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-07-14T00:00:00+00:00",
+    "last_bar": "2026-09-27T23:48:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCZ6",
+    "root": "GC",
+    "received": 71804,
+    "accepted": 71804,
+    "rejected": 0,
+    "pages": 2,
+    "first_bar": "2026-09-13T22:00:00+00:00",
+    "last_bar": "2026-11-24T23:59:00+00:00",
+    "rejections": {}
+   },
+   {
+    "contract": "GCG7",
+    "root": "GC",
+    "received": 27613,
+    "accepted": 27613,
+    "rejected": 0,
+    "pages": 1,
+    "first_bar": "2026-11-10T00:00:00+00:00",
+    "last_bar": "2026-12-10T23:59:00+00:00",
+    "rejections": {}
+   }
+  ]
+ },
+ "pending_confirmation": "CME's website refused automated access (403, Data Terms of Use), so these calendar facts are confirmed by observed trades only, not yet by a CME notice."
+}

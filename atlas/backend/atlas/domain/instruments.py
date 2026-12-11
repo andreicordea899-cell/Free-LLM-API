@@ -34,11 +34,16 @@ class ExpiryRule(StrEnum):
     THIRD_LAST_BUSINESS_DAY = "third_last_business_day"  # COMEX metals
 
 
-HOLIDAY_HALT = time(13, 0)  # 12:00 CT early halt on abbreviated-session holidays
+HOLIDAY_HALT = time(13, 0)  # 12:00 CT early halt on abbreviated-session holidays (equity index)
+# Holiday early halt by asset class (US Eastern). Metals (COMEX) halt at 13:30 CT = 14:30 ET: observed in
+# Massive 1-minute GC bars on 2025-11-27, 2026-01-19, 2026-02-16, 2026-05-25, 2026-09-07 and 2026-11-26
+# (last bar 14:29 ET every time; the earlier 13:00 ET rule rejected real trades - Phase 3 import).
+HOLIDAY_HALT_BY_CLASS = {"equity_index": HOLIDAY_HALT, "metal": time(14, 30)}
 # Day after Thanksgiving early halt by asset class (US Eastern). Equity index 13:15 ET (12:15 CT) per
-# third-party 2026 schedules; metals 13:45 ET (12:45 CT) per CME's 2015 Thanksgiving schedule. Both are
-# COMPUTED and must be reconciled with the current-year CME holiday notice (calendar overrides).
-EARLY_CLOSE_HALT = {"equity_index": time(13, 15), "metal": time(13, 45)}
+# third-party 2026 schedules; metals 14:45 ET (13:45 CT), observed in Massive GC bars on 2025-11-28 and
+# 2026-11-27 (last bar 14:44 ET). All are COMPUTED/OBSERVED and must be reconciled with the
+# current-year CME holiday notice (calendar overrides).
+EARLY_CLOSE_HALT = {"equity_index": time(13, 15), "metal": time(14, 45)}
 GLOBEX_OPEN = time(18, 0)
 GLOBEX_CLOSE = time(17, 0)
 
@@ -259,7 +264,9 @@ def computed_day_schedule(root: str, d: date) -> DaySchedule:
     if d in cal.full_closure_holidays(d.year):
         return DaySchedule(d, cal.DayKind.CLOSED, None, "computed")
     if d in cal.abbreviated_session_holidays(d.year):
-        return DaySchedule(d, cal.DayKind.ABBREVIATED, HOLIDAY_HALT, "computed")
+        return DaySchedule(
+            d, cal.DayKind.ABBREVIATED, HOLIDAY_HALT_BY_CLASS.get(spec.asset_class, HOLIDAY_HALT), "computed"
+        )
     if d in cal.early_close_dates(d.year):
         return DaySchedule(d, cal.DayKind.EARLY_CLOSE, EARLY_CLOSE_HALT.get(spec.asset_class, HOLIDAY_HALT), "computed")
     return DaySchedule(d, cal.DayKind.NORMAL, None, "computed")
@@ -356,8 +363,8 @@ class TradingDaySchedule:
 
 def _transition_points(root: str, d: date) -> list[datetime]:
     spec = get_spec(root)
-    times = {time(0, 0), GLOBEX_CLOSE, GLOBEX_OPEN, spec.rth_start, spec.rth_end, HOLIDAY_HALT}
-    times |= set(EARLY_CLOSE_HALT.values())
+    times = {time(0, 0), GLOBEX_CLOSE, GLOBEX_OPEN, spec.rth_start, spec.rth_end}
+    times |= set(HOLIDAY_HALT_BY_CLASS.values()) | set(EARLY_CLOSE_HALT.values())
     o = cal.get_override(root, d)
     if o is not None and o.halt_et is not None:
         times.add(o.halt_et)

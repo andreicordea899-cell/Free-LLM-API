@@ -87,11 +87,25 @@ def test_abbreviated_holiday_halt_and_trade_date():
 
 def test_early_close_after_thanksgiving_by_asset_class():
     assert computed_day_schedule("ES", date(2026, 11, 27)).halt_et == time(13, 15)
-    assert computed_day_schedule("GC", date(2026, 11, 27)).halt_et == time(13, 45)
+    # metals 14:45 ET: observed in Massive GC bars on 2025-11-28 and 2026-11-27 (last bar 14:44 ET)
+    assert computed_day_schedule("GC", date(2026, 11, 27)).halt_et == time(14, 45)
     assert session_at("ES", at(2026, 11, 27, 13, 14)).session == SessionType.RTH
     assert not session_at("ES", at(2026, 11, 27, 13, 15)).is_open
     assert session_at("GC", at(2026, 11, 27, 13, 30)).session == SessionType.ETH  # RTH ended 13:30
-    assert not session_at("GC", at(2026, 11, 27, 13, 45)).is_open
+    assert session_at("GC", at(2026, 11, 27, 14, 44)).is_open
+    assert not session_at("GC", at(2026, 11, 27, 14, 45)).is_open
+
+
+def test_holiday_halt_differs_for_metals():
+    # MLK day 2026: equity index halts 13:00 ET; metals 14:30 ET (observed: last GC bar 14:29 ET on six
+    # holidays in the Phase 3 import)
+    assert computed_day_schedule("ES", date(2026, 1, 19)).halt_et == time(13, 0)
+    assert computed_day_schedule("GC", date(2026, 1, 19)).halt_et == time(14, 30)
+    assert session_at("GC", at(2026, 1, 19, 14, 29)).is_open
+    assert not session_at("GC", at(2026, 1, 19, 14, 30)).is_open
+    assert not session_at("ES", at(2026, 1, 19, 13, 0)).is_open
+    gc = trading_day_schedule("GC", date(2026, 1, 20))  # MLK trades are booked to the next trade date
+    assert gc.segments[0].start == datetime(2026, 1, 18, 23, 0, tzinfo=UTC)
     sched = trading_day_schedule("ES", date(2026, 11, 27))
     assert sched.kind == "early_close" and sched.closes_at == datetime(2026, 11, 27, 18, 15, tzinfo=UTC)
 

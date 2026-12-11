@@ -9,6 +9,7 @@ import ai.atlas.futures.ui.screens.InstrumentScreen
 import ai.atlas.futures.ui.screens.LoginScreen
 import ai.atlas.futures.ui.screens.MarketsScreen
 import ai.atlas.futures.ui.screens.PlannedScreen
+import ai.atlas.futures.ui.screens.StrategiesScreen
 import ai.atlas.futures.ui.screens.SettingsScreen
 import ai.atlas.futures.ui.screens.SignalsScreen
 import ai.atlas.futures.ui.theme.AtlasColors
@@ -123,6 +124,9 @@ private fun AppShell(vm: MainViewModel) {
                     }
                     composable(Screen.Signals.route) { SignalsScreen(state) }
                     composable(Screen.Charts.route) { ChartScreen(state, onSelect = vm::selectChart, onReload = vm::loadChart) }
+                    composable(Screen.Strategies.route) {
+                        StrategiesScreen(state, onSelect = vm::selectStrategies, onReload = vm::loadStrategies)
+                    }
                     composable(Screen.Settings.route) { SettingsScreen(state, onLogout = vm::logout) }
                     composable(Screen.Connection.route) { ConnectionScreen(state) }
                     Screen.entries.filter { !it.available }.forEach { s ->

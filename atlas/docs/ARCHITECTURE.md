@@ -40,18 +40,18 @@ Furnizor date CME (adaptor) ──▶ Market Data Engine        Broker (adaptor)
 | 4 | Macro Intelligence Engine | Fed, rate, inflație, ocupare, creștere: mediu favorabil/neutru/nefavorabil per instrument | serii macro → context macro | 6 | ⏳ |
 | 5 | Global News Intelligence | Ingestie din surse verificate, deduplicare, relevanță, sentiment, prospețime | știri → evenimente clasificate | 6 | ⏳ |
 | 6 | Economic Surprise & Expectations | Valoare reală vs. consens vs. anterior vs. revizuiri; FOMC/CPI/PCE/NFP | calendar → avertismente de eveniment | 6 | ⏳ |
-| 7 | Technical Analysis Engine | Indicatori cauzali (fără look-ahead) | bare → serii de indicatori | 3 | ⏳ |
+| 7 | Technical Analysis Engine | Indicatori cauzali (fără look-ahead) | bare → serii de indicatori | 3 | ✅ `atlas/analysis`: EMA/ATR/ADX/RSI/Bollinger/VWAP/regresie/pivoturi, statistici (variance ratio, Fisher, OU, Hurst), profil de volum; teste de cauzalitate |
 | 8 | Volume & Order Flow Intelligence | Delta, CVD, absorbție, imbalance, Volume Profile, POC/VAH/VAL | tick-uri/bid-ask → structură de flux | 4 | ⏳ |
 | 9 | Quantitative Analysis Engine | Regim, volatilitate, corelații, distribuții | serii → statistici | 4 | ⏳ |
 | 10 | AI Prediction & Validation | Modele ML **doar ca validare**, cu calibrare explicită | caracteristici → scor (necalibrat implicit) | 4 | ⏳ |
-| 11 | Six Strategy Engines | Cele 6 strategii, fiecare cu direcție, forță, dovezi, invalidare | module → `StrategyOutput` | 3 | ⏳ |
+| 11 | Six Strategy Engines | Cele 6 strategii, fiecare cu direcție, forță, dovezi, invalidare | module → `StrategyOutput` | 3 | 🟡 cele 6 implementate (`atlas/strategies`), jurnal append-only, API, ecran Android; rulate doar pe date ISTORICE (cercetare), parametri nevalidați. Vezi [STRATEGIES.md](STRATEGIES.md) |
 | 12 | Global Decision Engine | Combină cele 6 strategii plus contextul, cu ponderi configurabile și validate istoric; dezacordul rămâne vizibil | `StrategyOutput`×6 + context → LONG/SHORT/NO TRADE | 5 | ⏳ |
 | 13 | Signal Generation Engine | Semnal complet (Partea IX), deduplicare, expirare, statusuri, revizii imuabile | decizie → `signals` + `signal_events` | 7 | 🟡 schema completă + imutabilitate impusă în DB |
 | 14 | Execution Engine (cu protecții) | SIGNAL ONLY / CONFIRM & EXECUTE; protecții tehnice integrate; adaptor broker | semnal + confirmare → ordin → reconciliere | 10 | 🟡 mod de tranzacționare, emergency stop, audit |
 | 15 | Backtesting & Simulation | OHLCV/tick, comisioane, slippage, roll, walk-forward, Monte Carlo, paper trading | istoric → rezultate reproductibile | 9 | ⏳ |
 | 16 | Performance Analytics | PF, expectancy, DD, Sharpe/Sortino, MAE/MFE, defalcări | tranzacții → metrici | 9 | ⏳ |
 | 17 | Notification Engine | FCM push, WebSocket, deduplicare | evenimente → notificări | 7 | 🟡 hub WebSocket + Redis pub/sub; canale `feed` și `market` |
-| 18 | Android Application | 15 ecrane, autentificare, status sincer | API → UI | 1→8 | 🟡 fundație + 7 ecrane funcționale; starea datelor de piață (LIVE/ÎNTÂRZIAT/ISTORIC/SIMULAT) pe Piețe, NQ/ES/GC, Stare conexiuni |
+| 18 | Android Application | 15 ecrane, autentificare, status sincer | API → UI | 1→8 | 🟡 fundație + 9 ecrane funcționale (inclusiv Grafice și Cele 6 strategii); starea datelor de piață (LIVE/ÎNTÂRZIAT/ISTORIC/SIMULAT) pe Piețe, NQ/ES/GC, Stare conexiuni |
 
 ### Contract standard pentru modulele analitice (fazele 3–4)
 

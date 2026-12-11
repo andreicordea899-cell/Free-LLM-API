@@ -147,7 +147,7 @@ def test_sessions_and_calendar_endpoints(client, admin_headers):
     cal = client.get(API + "/GC/calendar", params={"year": 2026}, headers=admin_headers).json()
     special = {d["day"]: d for d in cal["computed_special_days"]}
     assert special["2026-12-25"]["kind"] == "closed"
-    assert special["2026-11-27"]["halt_et"] == "13:45:00"
+    assert special["2026-11-27"]["halt_et"] == "14:45:00"  # metals: observed in Massive GC bars (Phase 3)
     assert cal["overrides"] == [] and cal["differences"] == []
 
     # Admin records an authoritative CME notice; it wins over the computed calendar and stays visible.

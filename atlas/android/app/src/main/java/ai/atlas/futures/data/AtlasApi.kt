@@ -111,6 +111,8 @@ class AtlasApi(
                 provider?.let { put("provider", it) }
             },
         )
+    suspend fun strategiesLatest(root: String): StrategiesLatestDto =
+        call("GET", "strategies/$root/latest", StrategiesLatestDto.serializer())
     suspend fun signals(limit: Int = 50): List<SignalDto> =
         call("GET", "signals", ListSerializer(SignalDto.serializer()), query = mapOf("limit" to "$limit"))
 

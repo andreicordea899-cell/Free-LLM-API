@@ -163,6 +163,12 @@ class MassiveProvider(MarketDataProvider):
     ws_url: str | None = None  # override (tests)
     ws_proxy: object = True  # websockets proxy setting: environment proxies (tests: None)
     name: str = "massive"
+    # History requests: Basic allows 5 requests/minute, so one request every 12.5 s; paid plans are
+    # not request-limited by Massive (a short pause is kept). None = choose by plan.
+    request_pause_s: float | None = None
+    rate_limit_wait_s: float = 60.0
+    max_retries: int = 3
+    page_limit: int = 50000
 
     def __post_init__(self):
         if self.plan not in PLANS:
@@ -183,6 +189,9 @@ class MassiveProvider(MarketDataProvider):
         self._http = None
         self._ws = None
         self._last_ns: dict[str, int] = {}
+        self._requests_made = 0
+        if self.request_pause_s is None:
+            self.request_pause_s = 12.5 if self.plan == "basic" else 0.2
 
     # -- HTTP ----------------------------------------------------------------------------------------
     def _key(self) -> str:
@@ -322,19 +331,55 @@ class MassiveProvider(MarketDataProvider):
             self._http = None
 
     # -- history / metadata -------------------------------------------------------------------------
-    async def historical_bars(self, symbol: str, timeframe: str, start: datetime, end: datetime) -> list[ProviderEvent]:
+    async def _get_paced(self, path: str, params: dict | None) -> dict:
+        """One request within the plan's rate limit: waits `request_pause_s` between requests and
+        retries a 429 after `rate_limit_wait_s` (at most `max_retries` times)."""
+        for attempt in range(self.max_retries + 1):
+            if self._requests_made and self.request_pause_s > 0:
+                await asyncio.sleep(self.request_pause_s)
+            self._requests_made += 1
+            try:
+                return await self._get(path, params)
+            except ProviderError as e:
+                if "429" not in str(e) or attempt == self.max_retries:
+                    raise
+                await asyncio.sleep(self.rate_limit_wait_s)
+        raise ProviderError("unreachable")  # pragma: no cover
+
+    async def historical_bar_pages(
+        self, symbol: str, timeframe: str, start: datetime, end: datetime
+    ) -> AsyncIterator[list[ProviderEvent]]:
+        """Bars of `symbol` in [start, end), oldest first, one list per response page. Massive pages
+        long ranges with `next_url` (a cursor URL on the same host); every page is one request."""
         if timeframe not in RESOLUTION:
             raise ProviderConfigError(f"massive: unsupported timeframe {timeframe}")
-        params = {
+        params: dict | None = {
             "resolution": RESOLUTION[timeframe],
             "window_start.gte": int(start.timestamp() * 1e9),
             "window_start.lt": int(end.timestamp() * 1e9),
             "sort": "window_start.asc",
-            "limit": 50000,
+            "limit": self.page_limit,
         }
-        data = await self._get(f"/futures/v1/aggs/{symbol}", params)
-        recv = datetime.now(UTC)
-        return [agg_to_event({"ticker": symbol, **r}, timeframe, recv, self.name) for r in data.get("results") or []]
+        path = f"/futures/v1/aggs/{symbol}"
+        end_ns = int(end.timestamp() * 1e9)
+        while True:
+            data = await self._get_paced(path, params)
+            recv = datetime.now(UTC)
+            rows = [r for r in data.get("results") or [] if r.get("window_start") is not None]
+            rows = [r for r in rows if int(r["window_start"]) < end_ns]
+            yield [agg_to_event({"ticker": symbol, **r}, timeframe, recv, self.name) for r in rows]
+            nxt = data.get("next_url")
+            if not nxt or not rows:
+                return
+            if not str(nxt).startswith(self.rest_url.rstrip("/") + "/"):
+                raise ProviderError(f"massive next_url points to another host: {str(nxt)[:80]}")
+            path, params = str(nxt), None
+
+    async def historical_bars(self, symbol: str, timeframe: str, start: datetime, end: datetime) -> list[ProviderEvent]:
+        out: list[ProviderEvent] = []
+        async for page in self.historical_bar_pages(symbol, timeframe, start, end):
+            out.extend(page)
+        return out
 
     async def contract_definitions(self, symbols: list[str]) -> list[ContractDefinition]:
         from atlas.marketdata.symbols import map_contract
